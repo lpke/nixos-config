@@ -32,25 +32,10 @@ Services
   krohnkite reload             Reload tiling settings without resetting the layout.
   krohnkite restart            Replace the tiling script; see krohnkite --help.
   krohnkite recover            Clear orphaned tilers by resetting KWin scripts.
-  xrs                          Restart xremap and restore current Synergy Mac mappings.
+  xrs                          Restart xremap.
   wrs                          Reload the wireless kernel module.
   prs                          Restart Piper, libratbag autostart, and ratbagd.
   ars                          Restart custom audio services.
-
-Synergy
-  synergy-keys                 Show Synergy screen and keyboard mapping status.
-  synergy                      Launch sharing and its custom controls.
-  synergy-keys tray            Restore the Synergy controls.
-  synergy-keys quit            Quit Synergy and its keyboard controller/tray.
-  synergy-keys pause           Pause keyboard mappings and restore Linux mode.
-  synergy-keys resume          Resume automatic keyboard mappings.
-  synergy-keys synergy pause   Pause Synergy sharing.
-  synergy-keys synergy resume  Resume Synergy sharing.
-  synergy-keys inspect         Inspect shortcut inputs, transport, and Mac app outcomes.
-  synergy-keys refresh         Refresh local screen detection and mappings.
-  synergy-keys logs            Show screen-controller and tray logs.
-  synergy-keys help            Open command help in Neovim and Alacritty.
-  synergy-keys --help          Show keyboard controller commands.
 
 Audio
   audio                        Show audio commands; append help to a subcommand for details.

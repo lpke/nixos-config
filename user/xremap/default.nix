@@ -4,7 +4,6 @@
 let
   mouse = import ./mouse.nix;
   keyboard = import ./keyboard.nix;
-  mac = import ./mac.nix;
 in
 {
   # deviceNames = [ # only include keyboard, leave mouse alone
@@ -16,7 +15,7 @@ in
   # put default/generic remaps lower than app overrides
   config = {
     default_mode = "local";
-    modmap = mac.modmap ++ mouse.modmap ++ keyboard.modmap;
-    keymap = mac.modeSwitchInternalKeymap ++ mac.keymap ++ mouse.keymap ++ keyboard.keymap;
+    modmap = mouse.modmap ++ keyboard.modmap;
+    keymap = mouse.keymap ++ keyboard.keymap;
   };
 }

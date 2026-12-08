@@ -23,7 +23,6 @@ let
   scriptRecovery = pkgs.callPackage ../pkgs/kwin-script-recovery {};
   displayBrightnessToggle = pkgs.callPackage ../pkgs/display-brightness-toggle {};
   monitorControl = pkgs.callPackage ../pkgs/monitor-control {};
-  synergyKeys = pkgs.callPackage ../pkgs/synergy-keys {};
   tesseractOcr = pkgs.tesseract.override { enableLanguages = [ "eng" ]; };
   krohnkitePatched = pkgs.kdePackages.krohnkite.overrideAttrs (oldAttrs: {
     patches = (oldAttrs.patches or []) ++ [
@@ -609,7 +608,6 @@ in
     oh-my-posh
     tmux
     bnix # guarded NixOS rebuild command
-    synergyKeys # Synergy Mac keyboard status and controls
     ranger
     trashy
     wl-clipboard # allow neovim clipboard access (wayland)

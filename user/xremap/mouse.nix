@@ -16,7 +16,6 @@ in
   modmap = [
     (mouseOnly {
       name = "G903 Minecraft";
-      # Modmaps run before Mac shortcuts, even if Linux focus never changes.
       mode = "local";
       application = {
         only = [ "/Minecraft/" ];

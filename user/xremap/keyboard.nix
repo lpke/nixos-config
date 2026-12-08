@@ -14,7 +14,6 @@ in
   keymap = [
     (noMouse {
       name = "Voquill dictate";
-      # Keep the PC dictation trigger out of remote Mac sessions.
       mode = "local";
       remap = {
         "F18" = {
@@ -41,7 +40,6 @@ in
 
     (noMouse {
       name = "Minecraft";
-      # Linux focus stays on the game when Synergy switches to the Mac.
       mode = "local";
       application = {
         only = [ "/Minecraft/" ];
