@@ -1,8 +1,6 @@
-{ lib, stdenvNoCC, python3, makeWrapper, qt6, systemd, alacritty, callPackage }:
+{ lib, stdenvNoCC, python3, makeWrapper, qt6, systemd }:
 let
   python = python3.withPackages (ps: [ ps.pyqt6 ]);
-  ssh = callPackage ../t3-ssh {};
-  tailscale = callPackage ../t3-tailscale {};
 in
 stdenvNoCC.mkDerivation {
   pname = "t3-tray";
@@ -32,7 +30,7 @@ stdenvNoCC.mkDerivation {
         --prefix PYTHONPATH : "$out/lib/t3-tray" \
         --prefix PATH : "$out/bin" \
         --set PYTHONDONTWRITEBYTECODE 1 \
-        --prefix PATH : ${lib.makeBinPath [ ssh tailscale systemd alacritty ]}
+        --prefix PATH : ${lib.makeBinPath [ systemd ]}
     done
     wrapQtApp "$out/bin/t3-tray-daemon"
     runHook postInstall

@@ -4,7 +4,7 @@ let
   app = pkgs.makeDesktopItem {
     name = "t3-controls";
     desktopName = "T3 Controls";
-    comment = "Connection and Git review tray controls";
+    comment = "Git review tray controls";
     exec = "${tray}/bin/t3-tray show";
     icon = "${tray}/share/icons/hicolor/scalable/apps/t3-controls.svg";
     categories = [ "Utility" ];
@@ -17,7 +17,7 @@ in
     "${app}/share/applications/t3-controls.desktop";
   systemd.user.services.t3-tray = {
     Unit = {
-      Description = "T3 connections and Git review launcher status and controls";
+      Description = "T3 Git review launcher status and controls";
       After = [ "graphical-session.target" ];
       PartOf = [ "graphical-session.target" ];
     };

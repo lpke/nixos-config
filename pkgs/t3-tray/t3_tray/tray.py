@@ -1,4 +1,4 @@
-"""One asynchronous tray with independent connection and Git-review controls."""
+"""Asynchronous tray for T3 Git review launcher controls."""
 
 import json
 import signal
@@ -11,9 +11,7 @@ from tray_icon import primary_click_opens_menu
 from .icons import icons
 
 
-TRANSPORTS = {"tailscale": ("Tailscale · solid upper left", "t3-tailscale"),
-              "review": ("Git review · solid lower left", "git-review-launcher"),
-              "ssh": ("SSH · dotted right", "t3-ssh")}
+TRANSPORTS = {"review": ("Git review", "git-review-launcher")}
 # Plasma imports the menu over D-Bus, so a widget stylesheet cannot set its
 # padding. Nonbreaking spaces reserve a font-scaled gutter before its arrow.
 MENU_RIGHT_GUTTER = "\u00a0" * 3
@@ -42,13 +40,10 @@ class Tray:
             start = menu.addAction("Start", lambda checked=False, k=key: self.control(k, "start"))
             pause = menu.addAction("Pause", lambda checked=False, k=key: self.control(k, "stop"))
             menu.addSeparator()
-            if key != "review":
-                menu.addAction("Show logs", lambda checked=False, p=program:
-                               self.command("alacritty", ["--hold", "-e", p, "logs"]))
             menu.addAction("Help", lambda checked=False, p=program: self.command(p, ["help"]))
             self.actions[key] = {"summary": summary, "start": start, "pause": pause, "menu": menu}
         self.menu.addSeparator()
-        self.menu.addAction("Quit all", self.quit_all)
+        self.menu.addAction("Quit", self.quit_all)
         self.tray.setContextMenu(self.menu)
         primary_click_opens_menu(self.tray)
         self.display()
@@ -67,11 +62,11 @@ class Tray:
         lines = ["T3 status"]
         for key, (title, _) in TRANSPORTS.items():
             status = self.states[key]
-            self.actions[key]["summary"].setText(status.get("status", "Connection error"))
+            self.actions[key]["summary"].setText(status.get("status", "Helper unavailable"))
             self.actions[key]["pause"].setEnabled(bool(status.get("active")))
-            started = status.get("connected") if key == "review" else status.get("active")
+            started = status.get("connected")
             self.actions[key]["start"].setEnabled(not started and status.get("available", True))
-            lines.append(f"{title}: {status.get('status', 'Connection error')}")
+            lines.append(f"{title}: {status.get('status', 'Helper unavailable')}")
             if status.get("detail"):
                 lines.append(status["detail"])
         self.tray.setToolTip("\n".join(lines))
@@ -128,23 +123,19 @@ class Tray:
                     state = json.loads(bytes(process.readAllStandardOutput()))
                     if not isinstance(state, dict):
                         raise ValueError("Expected status object")
-                    if polling == "review" and (
-                            any(type(state.get(field)) is not bool for field in ("connected", "active"))
+                    if (any(type(state.get(field)) is not bool for field in ("connected", "active"))
                             or not isinstance(state.get("status"), str)
                             or not isinstance(state.get("detail"), str)
                             or type(state.get("available", True)) is not bool):
                         raise ValueError("Expected Git review status fields")
                 except (ValueError, UnicodeError):
-                    if polling == "review":
-                        state = {"status": "Helper unavailable", "connected": False, "active": False,
-                                 "available": False, "detail": "Git review status timed out." if timed_out else
-                                 "Install or update the Git review launcher from your dotfiles; other controls remain available."}
-                    else:
-                        state = {"status": "Connection error", "detail": "Status check failed. Open Help or Show logs."}
+                    state = {"status": "Helper unavailable", "connected": False, "active": False,
+                             "available": False, "detail": "Git review status timed out." if timed_out else
+                             "Install or update the Git review launcher from your dotfiles."}
                 self.update(polling, state)
             elif code:
                 detail = bytes(process.readAllStandardError()).decode(errors="replace").strip()
-                self.tray.showMessage("T3", detail or "Command failed. Open Help or Show logs.",
+                self.tray.showMessage("T3", detail or "Command failed. Open Help.",
                                       QSystemTrayIcon.MessageIcon.Warning)
             if quit_command:
                 if code == 0:
@@ -160,11 +151,8 @@ class Tray:
             if error != QProcess.ProcessError.FailedToStart:
                 return
             if polling:
-                if polling == "review":
-                    self.update(polling, {"status": "Helper unavailable", "connected": False, "active": False,
-                                         "available": False, "detail": "Git review launcher is not installed or executable. Apply your dotfiles to install it."})
-                else:
-                    self.update(polling, {"status": "Connection error", "detail": process.errorString()})
+                self.update(polling, {"status": "Helper unavailable", "connected": False, "active": False,
+                                      "available": False, "detail": "Git review launcher is not installed or executable. Apply your dotfiles to install it."})
             else:
                 detail = ("Git review launcher is unavailable. Apply your dotfiles to install it."
                           if program == TRANSPORTS["review"][1] else process.errorString())
