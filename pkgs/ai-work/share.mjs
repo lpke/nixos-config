@@ -5,6 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const mode = process.argv[2];
 const runtime = process.env.RUNTIME_DIRECTORY;
@@ -46,8 +47,8 @@ function bridge(origin, allow) {
 
 if (mode === 'remote') {
   const status = tailscale('status');
-  const user = status.User?.[status.Self.UserID]?.LoginName;
-  const name = status.Self.DNSName.replace(/\.$/, '');
+  const user = status.User?.[status.Self?.UserID]?.LoginName;
+  const name = status.Self?.DNSName?.replace(/\.$/, '');
   if (!name || !user || status.BackendState !== 'Running') throw Error('Connect to your tailnet first.');
   const host = name + ':' + port;
   const origin = 'https://' + host;
@@ -67,25 +68,37 @@ if (mode === 'remote') {
   child.on('exit', () => process.exit(1));
   writeFileSync(runtime + '/url', origin);
 } else if (mode === 'lan') {
-  // Only the PC's home networks, and only peers on the same subnet as the listener.
-  const addresses = [];
-  for (const [nic, prefix] of [
+  // Wi-Fi and Ethernet come up independently, often well after the user manager.
+  const networks = [
     ['eno2', '192.168.20.'],
     ['wlan0', '192.168.18.'],
-  ]) {
-    const ip = networkInterfaces()[nic]?.find(
-      (a) => a.address.startsWith(prefix) && a.cidr.endsWith('/24'),
-    )?.address;
-    if (!ip) continue;
-    const host = ip + ':' + port;
-    const server = bridge(
-      'http://' + host,
-      (req) => req.headers.host === host && req.socket.remoteAddress.startsWith(prefix),
-    );
-    server.listen(port, ip);
-    await once(server, 'listening');
-    addresses.push('http://' + host);
+  ];
+  const listeners = new Map();
+  for (;;) {
+    const interfaces = networkInterfaces();
+    for (const [nic, prefix] of networks) {
+      const ip = interfaces[nic]?.find(
+        (a) => a.address.startsWith(prefix) && a.cidr?.endsWith('/24'),
+      )?.address;
+      const previous = listeners.get(nic);
+      if (previous?.ip === ip) continue;
+      if (previous) {
+        previous.server.close();
+        previous.server.closeAllConnections();
+        listeners.delete(nic);
+      }
+      if (ip) {
+        const host = ip + ':' + port;
+        const server = bridge(
+          'http://' + host,
+          (req) => req.headers.host === host && req.socket.remoteAddress.startsWith(prefix),
+        );
+        server.listen(port, ip);
+        await once(server, 'listening');
+        listeners.set(nic, { ip, server, url: 'http://' + host });
+      }
+      writeFileSync(runtime + '/url', [...listeners.values()].map((l) => l.url).join('\n'));
+    }
+    await delay(10000);
   }
-  if (!addresses.length) throw Error('No home network interface available.');
-  writeFileSync(runtime + '/url', addresses.join('\n'));
 } else throw Error('Expected lan or remote');

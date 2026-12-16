@@ -45,14 +45,23 @@ case "$*" in
     "status --json")
         status=$("$app" status --json)
         read_url() { cat "$XDG_RUNTIME_DIR/ai-work-$1/url" 2>/dev/null || true; }
+        # Keep the off switch available while a bridge waits for its network.
+        enabled() {
+            if [[ -n $2 ]]; then echo true; return; fi
+            case $(systemctl --user show "ai-work-$1.service" -p ActiveState --value) in
+                active|activating) echo true ;;
+                *) echo false ;;
+            esac
+        }
         lan=$(read_url lan)
         remote=$(read_url remote)
         ready=false
         if [[ -n $remote ]] && tailscale serve status --json 2>/dev/null | jq -e --arg socket "unix:$XDG_RUNTIME_DIR/ai-work-remote/app.sock" 'any(.Foreground[]?.Web[]?.Handlers["/"].Proxy; . == $socket)' >/dev/null; then
             ready=true
         fi
-        jq --arg lan "$lan" --arg remote "$remote" --argjson ready "$ready" '
-          .access={lan:{enabled:($lan!="")},remote:{available:true,enabled:($remote!=""),ready:$ready}}
+        jq --arg lan "$lan" --arg remote "$remote" --argjson ready "$ready" \
+          --argjson lanOn "$(enabled lan "$lan")" --argjson remoteOn "$(enabled remote "$remote")" '
+          .access={lan:{enabled:$lanOn},remote:{available:true,enabled:$remoteOn,ready:$ready}}
           | .addresses += [($lan|split("\n")[]) | {kind:"lan",url:.}]
           | if $ready then .addresses += [{kind:"remote",url:$remote}] else . end' <<<"$status" ;;
     *) exec "$app" "$@" ;;

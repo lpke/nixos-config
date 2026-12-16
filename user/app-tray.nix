@@ -8,7 +8,7 @@ let
   };
   sharing = mode: {
     Unit = {
-      Description = "AI Work optional ${mode} access";
+      Description = "AI Work ${mode} access";
       BindsTo = [ "ai-work.service" ];
       After = [ "ai-work.service" ];
     };
@@ -17,7 +17,14 @@ let
       ExecStart = "${pkgs.nodejs_24}/bin/node ${../pkgs/ai-work/share.mjs} ${mode}";
       RuntimeDirectory = "ai-work-${mode}";
       RuntimeDirectoryMode = "0700";
+      # The user manager can start before tailscaled is ready.
+      Restart = "on-failure";
+      RestartSec = "10s";
+      RestartSteps = 4;
+      RestartMaxDelaySec = "2min";
     };
+    # Enable once per boot. A tray switch can still stop either bridge independently.
+    Install.WantedBy = [ "default.target" ];
   };
 in {
   home.file.".local/bin/app-tray-daemon".source = "${tray}/bin/app-tray-daemon";

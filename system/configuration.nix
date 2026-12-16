@@ -452,6 +452,7 @@ in
   users.defaultUserShell = pkgs.zsh;
   users.users.luke = {
     isNormalUser = true;
+    linger = true; # Start user services such as AI Work at boot, before Plasma login.
     description = "luke";
     extraGroups = [ "networkmanager" "wheel" "input" "uinput" "vboxusers" ];
     useDefaultShell = true;
