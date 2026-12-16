@@ -23,6 +23,11 @@ Core
   t3-tray quit                 Quit Git review and its tray controls.
 
 Services
+  ai-work open                 Start AI Work and open it in a browser.
+  ai-work start|stop|restart   Control the local AI Work service.
+  ai-work access lan on|off    Allow or stop access from the home network.
+  ai-work access remote on|off Allow or stop private HTTPS for your account.
+  ai-work logs [--follow]      Show AI Work service logs.
   krohnkite                    Launch the tiling controls and start tiling.
   krohnkite start              Start tiling and restore its tray if needed.
   krohnkite stop               Stop tiling, keeping its tray available.

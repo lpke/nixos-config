@@ -1,7 +1,6 @@
 { ... }:
 {
-  # NixOS owns the boot-starting daemon; personal serve profiles and policy
-  # live in the private tailscale-config checkout.
+  # AI Work uses a foreground Serve session in user/app-tray.nix.
   services.tailscale = {
     enable = true;
     # The local helper operates this daemon without interactive sudo prompts.
