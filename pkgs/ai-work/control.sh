@@ -1,7 +1,7 @@
 # The installed PC command uses the same service as the tray. Isolated CLI
 # sessions and explicit ports always go directly to the checkout.
 set -eu
-app="$HOME/Documents/ai-work/bin/ai-work"
+app="$HOME/.local/src/ai-work/bin/ai-work"
 if [[ -n ${AI_WORK_CONFIG:-} || " $* " == *" --port "* || " $* " == *" --port="* ]]; then
     exec "$app" "$@"
 fi

@@ -26,10 +26,10 @@ in {
     ai-work = {
       Unit = {
         Description = "AI Work";
-        ConditionPathExists = "%h/Documents/ai-work/bin/ai-work";
+        ConditionPathExists = "%h/.local/src/ai-work/bin/ai-work";
       };
       Service = {
-        ExecStart = "%h/Documents/ai-work/bin/ai-work serve";
+        ExecStart = "%h/.local/src/ai-work/bin/ai-work serve";
         Environment = "PATH=${lib.makeBinPath [ pkgs.nodejs_24 pkgs.coreutils ]}:/run/current-system/sw/bin";
         Restart = "on-failure";
         RestartSec = "5s";

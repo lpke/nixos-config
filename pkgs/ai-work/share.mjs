@@ -49,11 +49,11 @@ if (mode === 'remote') {
   const user = status.User?.[status.Self.UserID]?.LoginName;
   const name = status.Self.DNSName.replace(/\.$/, '');
   if (!name || !user || status.BackendState !== 'Running') throw Error('Connect to your tailnet first.');
-  const host = name + ':8444';
+  const host = name + ':' + port;
   const origin = 'https://' + host;
   const config = tailscale('serve', 'status');
   for (const tree of [config, ...Object.values(config.Foreground ?? {})])
-    if (tree.TCP?.[8444] || tree.AllowFunnel?.[host]) throw Error('Port 8444 already configured.');
+    if (tree.TCP?.[port] || tree.AllowFunnel?.[host]) throw Error('Port ' + port + ' already configured.');
   const socket = runtime + '/app.sock';
   const server = bridge(
     origin,
@@ -61,7 +61,7 @@ if (mode === 'remote') {
   );
   server.listen(socket);
   await once(server, 'listening');
-  const child = spawn('tailscale', ['serve', '--https=8444', '--yes', 'unix:' + socket], {
+  const child = spawn('tailscale', ['serve', '--https=' + port, '--yes', 'unix:' + socket], {
     stdio: 'inherit',
   });
   child.on('exit', () => process.exit(1));
