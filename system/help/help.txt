@@ -24,6 +24,7 @@ Core
 
 Services
   ai-work open                 Start AI Work and open it in a browser.
+  ai-work open skills [NAME]   Edit a local skill source.
   ai-work start|stop|restart   Control the local AI Work service.
   ai-work access lan on|off    Allow or stop access from the home network.
   ai-work access remote on|off Allow or stop private HTTPS for your account.

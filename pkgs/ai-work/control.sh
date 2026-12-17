@@ -7,7 +7,7 @@ if [[ -n ${AI_WORK_CONFIG:-} || " $* " == *" --port "* || " $* " == *" --port="*
 fi
 unit=ai-work.service
 case "$*" in
-    ""|serve|start|open|"open settings"|restart)
+    ""|serve|start|open|"open settings"|"open skills"|"open skills "*|restart)
         verb=start
         if [[ ${1:-} == restart ]]; then verb=restart; fi
         systemctl --user "$verb" "$unit"

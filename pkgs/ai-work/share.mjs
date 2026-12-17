@@ -19,6 +19,9 @@ function bridge(origin, allow) {
     // Forward only app headers. Validate the actual browser origin before translating it.
     if (
       !allow(req) ||
+      // Source files and installer controls are local even when workspace sharing is on.
+      req.headers['x-ai-work-local'] !== undefined ||
+      req.url.startsWith('/api/skills') ||
       !['GET', 'POST'].includes(req.method) ||
       !/^\/(?!\/)/.test(req.url) ||
       ((req.headers.origin !== undefined || req.method === 'POST') && req.headers.origin !== origin)
