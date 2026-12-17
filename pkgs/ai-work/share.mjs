@@ -19,9 +19,7 @@ function bridge(origin, allow) {
     // Forward only app headers. Validate the actual browser origin before translating it.
     if (
       !allow(req) ||
-      // Source files and installer controls are local even when workspace sharing is on.
-      req.headers['x-ai-work-local'] !== undefined ||
-      req.url.startsWith('/api/skills') ||
+      req.headers['x-ai-work-access'] !== undefined ||
       !['GET', 'POST'].includes(req.method) ||
       !/^\/(?!\/)/.test(req.url) ||
       ((req.headers.origin !== undefined || req.method === 'POST') && req.headers.origin !== origin)
@@ -33,6 +31,19 @@ function bridge(origin, allow) {
     if (req.headers.origin) headers.origin = 'http://' + local;
     for (const name of ['content-type', 'x-workspace', 'sec-fetch-dest'])
       if (req.headers[name]) headers[name] = req.headers[name];
+    // Only the owner-checked Serve socket can vouch for a user. On the home
+    // network the app requires a paired browser. Never relay a client role.
+    if (req.url === '/api/skills' && req.method === 'POST') {
+      if (req.headers['x-ai-work-skills'] !== '1' ||
+          (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
+        res.writeHead(403).end();
+        return;
+      }
+      headers['x-ai-work-access'] = mode === 'remote' ? 'owner' : 'lan';
+      headers['x-ai-work-skills'] = '1';
+      if (mode === 'lan' && req.headers['x-ai-work-key'])
+        headers['x-ai-work-key'] = req.headers['x-ai-work-key'];
+    }
     // The document viewer checks the browser's own site classification before running scripts.
     if (mode === 'remote' && req.method === 'GET' && headers['sec-fetch-dest'] === 'iframe' &&
         req.headers['sec-fetch-site'])

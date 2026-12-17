@@ -37,7 +37,10 @@ in {
       };
       Service = {
         ExecStart = "%h/.local/src/ai-work/bin/ai-work serve";
-        Environment = "PATH=${lib.makeBinPath [ pkgs.nodejs_24 pkgs.coreutils ]}:/run/current-system/sw/bin";
+        Environment = [
+          "PATH=${lib.makeBinPath [ pkgs.nodejs_24 pkgs.coreutils ]}:/run/current-system/sw/bin"
+          "AI_WORK_SHARED_SKILLS=1"
+        ];
         Restart = "on-failure";
         RestartSec = "5s";
         UMask = "0077";
