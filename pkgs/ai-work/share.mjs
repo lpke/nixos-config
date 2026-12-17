@@ -33,6 +33,10 @@ function bridge(origin, allow) {
     if (req.headers.origin) headers.origin = 'http://' + local;
     for (const name of ['content-type', 'x-workspace', 'sec-fetch-dest'])
       if (req.headers[name]) headers[name] = req.headers[name];
+    // The document viewer checks the browser's own site classification before running scripts.
+    if (mode === 'remote' && req.method === 'GET' && headers['sec-fetch-dest'] === 'iframe' &&
+        req.headers['sec-fetch-site'])
+      headers['sec-fetch-site'] = req.headers['sec-fetch-site'];
     const backend = request(
       { host: '127.0.0.1', port, path: req.url, method: req.method, headers, agent: false },
       (reply) => {
