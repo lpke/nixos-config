@@ -31,18 +31,15 @@ function bridge(origin, allow) {
     if (req.headers.origin) headers.origin = 'http://' + local;
     for (const name of ['content-type', 'x-workspace', 'sec-fetch-dest'])
       if (req.headers[name]) headers[name] = req.headers[name];
-    // Only the owner-checked Serve socket can vouch for a user. On the home
-    // network the app requires a paired browser. Never relay a client role.
+    // Only the owner-checked Serve socket may forward Skills requests.
     if (req.url === '/api/skills' && req.method === 'POST') {
-      if (req.headers['x-ai-work-skills'] !== '1' ||
+      if (mode !== 'remote' || req.headers['x-ai-work-skills'] !== '1' ||
           (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
         res.writeHead(403).end();
         return;
       }
-      headers['x-ai-work-access'] = mode === 'remote' ? 'owner' : 'lan';
+      headers['x-ai-work-access'] = 'owner';
       headers['x-ai-work-skills'] = '1';
-      if (mode === 'lan' && req.headers['x-ai-work-key'])
-        headers['x-ai-work-key'] = req.headers['x-ai-work-key'];
     }
     // The document viewer checks the browser's own site classification before running scripts.
     if (mode === 'remote' && req.method === 'GET' && headers['sec-fetch-dest'] === 'iframe' &&
