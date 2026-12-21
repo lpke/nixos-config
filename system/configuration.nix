@@ -538,6 +538,7 @@ in
       mesa pango cairo alsa-lib
       gtk3 gdk-pixbuf freetype fontconfig
       libgbm libglvnd libnotify
+      vulkan-loader # T3 Code's native speech worker loads the Vulkan backend at runtime
       # for codex-acp
       libcap
     ];
