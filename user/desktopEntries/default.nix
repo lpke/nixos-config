@@ -9,6 +9,16 @@
 # https://specifications.freedesktop.org/desktop-entry/latest/
 
 {
+  # On Wayland Hex leaves the cancel key to the desktop.
+  hex-cancel-dictation = {
+    name = "Hex – Cancel dictation";
+    exec = "/run/current-system/sw/bin/hex dictation cancel";
+    icon = "anomaly.hex";
+    noDisplay = true;
+    startupNotify = false;
+    settings.X-KDE-Shortcuts = "F19";
+  };
+
   # Vivaldi with X11 backend
   # (fixes rendering bugs on Wayland and webcam issues)
   vivaldi-stable = {

@@ -96,7 +96,7 @@ in lib.foldl' lib.recursiveUpdate {} [
 
       # ====== CHANGED FROM DEFAULTS ======
       # Hex's portal action ID includes its suggested shortcut.
-      "anomaly.hex"."dictation-CTRL-LOGO-space" = "F18";
+      "anomaly.hex"."dictation-F18" = "F18";
       # activities
       plasmashell."manage activities" = "Meta+Q";
       # window misc
