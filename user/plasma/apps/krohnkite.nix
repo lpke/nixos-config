@@ -99,7 +99,7 @@
       "steam_app"
       "steam"
       "adobe dng converter.exe"
-      "Voquill-desktop"
+      "anomaly.hex"
     ];
 
     # Start windows with this title as floating (but still manage them)

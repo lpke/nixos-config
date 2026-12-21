@@ -95,6 +95,8 @@ in lib.foldl' lib.recursiveUpdate {} [
       kwin."Window to Desktop 20" = [];
 
       # ====== CHANGED FROM DEFAULTS ======
+      # Hex's portal action ID includes its suggested shortcut.
+      "anomaly.hex"."dictation-CTRL-LOGO-space" = "F18";
       # activities
       plasmashell."manage activities" = "Meta+Q";
       # window misc

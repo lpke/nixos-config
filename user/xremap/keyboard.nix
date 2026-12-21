@@ -13,19 +13,6 @@ in
   # for anything with sequences
   keymap = [
     (noMouse {
-      name = "Voquill dictate";
-      mode = "local";
-      remap = {
-        "F18" = {
-          launch = [
-            "/home/luke/.config/com.voquill.desktop/trigger-hotkey.sh"
-            "dictate"
-          ];
-        };
-      };
-    })
-
-    (noMouse {
       # KWin "Window Close" (Ctrl+Del, Meta+/) must not close T3 Code or T3 Quake.
       name = "T3 keep open";
       mode = "local";

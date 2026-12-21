@@ -8,10 +8,6 @@ let
   adobeDngConverter = pkgs.callPackage ../pkgs/adobe-dng-converter {};
   adobePhotoshop = pkgs.callPackage ../pkgs/adobe-photoshop {};
   hex = pkgs.callPackage ../pkgs/hex {};
-  voquill = pkgs.callPackage ../pkgs/voquill {
-    version = "0.0.652";
-    hash = "sha256-mJXA84lG7jbRdrBx9U6np1G60gi6sPsbTU/oqod3+Lo=";
-  };
   bnix = pkgs.callPackage ../pkgs/bnix {
     flakePath = "/etc/nixos";
     baseConfig = "lpnix";
@@ -442,16 +438,6 @@ in
 
   systemd.packages = [ hex ]; # Hex supplies its own per-user dictation service
 
-  # for voquill
-  systemd.user.services.ydotoold = {
-    description = "ydotool Wayland input daemon";
-    wantedBy = [ "default.target" ];
-    serviceConfig = {
-      ExecStart = "${pkgs.ydotool}/bin/ydotoold";
-      Restart = "on-failure";
-    };
-  };
-
   users.defaultUserShell = pkgs.zsh;
   users.users.luke = {
     isNormalUser = true;
@@ -650,13 +636,10 @@ in
     google-chrome
     spotify
     hex
-    voquill
     flatpak
     gdrive3
     libnotify # required for desktop notifications for some apps (eg my own tool, aspyn)
     jq # json parser
-    ydotool # Voquill Wayland paste support
-    wtype # Voquill Wayland paste fallback
     # photo/image editing
     gimpLatest
     darktable

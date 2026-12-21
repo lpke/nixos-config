@@ -62,6 +62,9 @@ in
     (import ./autostart)
     systemMonitor.customSensorConfigFile
     {
+      # Start the packaged listener with Plasma, without opening the settings window.
+      "systemd/user/graphical-session.target.wants/hex.service".source =
+        config.lib.file.mkOutOfStoreSymlink "/etc/systemd/user/hex.service";
       "mimeapps.list".force = true; # fully overwrite mimeapps when building
       "net.imput.helium/NativeMessagingHosts/com.1password.1password.json".text = builtins.toJSON {
         name = "com.1password.1password";
