@@ -33,6 +33,7 @@ stdenv.mkDerivation (finalAttrs: {
       "$out/lib/systemd/user/hex.service" --replace-fail /usr/bin/hex "$out/bin/hex"
     wrapProgram "$out/bin/hex" \
       --prefix PATH : ${lib.makeBinPath [ curl wl-clipboard wtype ffmpeg ]} \
+      --set RUNE_TEXT_SCALE 1.1 \
       --set ALSA_PLUGIN_DIR ${alsaPlugins}
     runHook postInstall
   '';
