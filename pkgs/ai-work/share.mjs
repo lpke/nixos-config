@@ -29,17 +29,19 @@ function bridge(origin, allow) {
     }
     const headers = { host: local };
     if (req.headers.origin) headers.origin = 'http://' + local;
-    for (const name of ['content-type', 'x-workspace', 'sec-fetch-dest'])
+    for (const name of ['content-type', 'x-workspace', 'sec-fetch-dest', 'range'])
       if (req.headers[name]) headers[name] = req.headers[name];
-    // Only the owner-checked Serve socket may forward Skills requests.
-    if (req.url === '/api/skills' && req.method === 'POST') {
-      if (mode !== 'remote' || req.headers['x-ai-work-skills'] !== '1' ||
+    // Media elements fetch a granted file separately, without the Skills POST header.
+    const skills = req.method === 'POST' && req.url === '/api/skills';
+    const file = req.method === 'GET' && /^\/api\/file\/[\w-]+(?:\?|$)/.test(req.url);
+    if (skills || file) {
+      if (mode !== 'remote' || (skills && req.headers['x-ai-work-skills'] !== '1') ||
           (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
         res.writeHead(403).end();
         return;
       }
       headers['x-ai-work-access'] = 'owner';
-      headers['x-ai-work-skills'] = '1';
+      if (skills) headers['x-ai-work-skills'] = '1';
     }
     // The document viewer checks the browser's own site classification before running scripts.
     if (mode === 'remote' && req.method === 'GET' && headers['sec-fetch-dest'] === 'iframe' &&
