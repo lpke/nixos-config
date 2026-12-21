@@ -3,9 +3,12 @@
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from PyQt6.QtDBus import QDBusPendingCall
 from PyQt6.QtWidgets import QApplication
+
+from readiness import StatusProbe
 
 from tray import Tray
 from tray_icon import svg_icon
@@ -18,16 +21,13 @@ class TrayTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
-        self.poll = patch.object(Tray, 'poll')
-        self.poll.start()
-        self.addCleanup(self.poll.stop)
-        self.tray = Tray(self.app)
+        with patch.object(StatusProbe, 'start'):
+            self.tray = Tray(self.app)
         self.addCleanup(self.tray.shutdown)
 
     def test_menu_reports_status_and_keeps_help_and_quit_available(self):
         for running, title in [(True, 'Running'), (False, 'Stopped')]:
-            self.tray.state = {'running': running, 'status': title}
-            self.tray.display()
+            self.tray.update_status(title, '')
             self.assertEqual(self.tray.summary.text(), f'Krohnkite: {title}')
             self.assertFalse(self.tray.summary.isEnabled())
             self.assertEqual(self.tray.actions['start'].isEnabled(), not running)
@@ -41,7 +41,7 @@ class TrayTests(unittest.TestCase):
     def test_menu_dispatches_cli_actions_without_stopping_the_tray_on_stop(self):
         with patch.object(self.tray, 'run') as run:
             self.tray.command('stop')
-        run.assert_called_once_with(['stop'], polling=False, action='stop')
+        run.assert_called_once_with('stop')
         self.assertFalse(self.tray.closing)
         self.assertEqual(self.tray.summary.text(), 'Krohnkite: Stopping')
 
@@ -59,34 +59,78 @@ class TrayTests(unittest.TestCase):
         self.assertIsNone(self.tray.pending)
 
     def test_icon_colours_follow_state_and_errors_take_priority(self):
-        for running, status, error, color in [
-            (True, 'Running', '', '#ffffff'),
-            (False, 'Stopped', '', '#808080'),
-            (False, 'Unavailable', '', '#da4453'),
-            (True, 'Running', 'Command failed', '#da4453'),
-            (False, 'Stopped', 'Command failed', '#da4453'),
+        for status, error, color in [
+            ('Running', '', '#ffffff'),
+            ('Stopped', '', '#808080'),
+            ('Unavailable', '', '#da4453'),
+            ('Running', 'Command failed', '#da4453'),
+            ('Stopped', 'Command failed', '#da4453'),
         ]:
-            self.tray.state = {'running': running, 'status': status}
+            self.tray.state = status
             self.tray.error = error
             self.tray.display()
             self.assertEqual(self.tray.tray.icon().cacheKey(), self.tray.icons[color].cacheKey())
 
+    def test_periodic_status_checks_never_launch_a_process(self):
+        with patch.object(self.tray.probe, 'start') as start, patch('tray.QProcess') as process:
+            self.tray.timer.timeout.emit()
+            start.assert_called_once_with()
+            process.assert_not_called()
+
+    def test_loaded_needs_readiness_and_never_invokes_reload(self):
+        bus = Mock()
+        bus.asyncCall.side_effect = lambda msg, _: QDBusPendingCall.fromCompletedCall(msg.createReply([True]))
+        probe = StatusProbe(bus)
+        done = Mock()
+        probe.finished.connect(done)
+        probe.start()
+        probe.start()
+        done.assert_not_called()
+        bus.send.assert_called_once()
+        self.assertEqual(bus.send.call_args.args[0].arguments(), ['KrohnkiteCheckReady'])
+        probe.Ready(False)
+        done.assert_called_once_with('Not ready', '')
+        bus.unregisterObject.assert_called_once_with('/Status')
+        probe.start()
+        probe.timed_out()
+        self.assertEqual(done.call_args.args[0], 'Not ready')
+        probe.Ready(True)
+        self.assertEqual(done.call_count, 2)
+        probe.start()
+        probe.Ready(True)
+        done.assert_called_with('Running', '')
+
+    def test_stopped_does_not_invoke_any_shortcut(self):
+        bus = Mock()
+        bus.asyncCall.side_effect = lambda msg, _: QDBusPendingCall.fromCompletedCall(msg.createReply([False]))
+        probe = StatusProbe(bus)
+        done = Mock()
+        probe.finished.connect(done)
+        probe.start()
+        done.assert_called_once_with('Stopped', '')
+        bus.send.assert_not_called()
+
+    def test_failed_initialisation_keeps_recovery_actions_available(self):
+        self.tray.probe.finished.emit('Not ready', '')
+        self.assertEqual(self.tray.displayed_icon, '#da4453')
+        self.assertEqual(self.tray.summary.text(), 'Krohnkite: Not ready')
+        self.assertEqual({k for k, v in self.tray.actions.items() if v.isEnabled()},
+                         {'stop', 'restart', 'recover'})
+
     def test_status_recovery_clears_poll_errors_without_hiding_command_errors(self):
-        def finish(action, code, output=b'', error=b''):
-            with patch('tray.QProcess') as process, patch('tray.QTimer'):
+        def finish(action, code, error=b''):
+            with patch('tray.QProcess') as process, patch('tray.QTimer'), patch.object(self.tray, 'poll'):
                 process.return_value.readAllStandardError.return_value = error
-                process.return_value.readAllStandardOutput.return_value = output
-                self.tray.run([action], polling=action == 'status', action=action)
+                self.tray.run(action)
                 process.return_value.finished.connect.call_args[0][0](code)
 
-        stopped = b'{"running": false, "status": "Stopped"}'
         with patch.object(self.tray.tray, 'showMessage'):
-            finish('status', 1, error=b'Bus unavailable')
+            self.tray.update_status('Unavailable', 'Bus unavailable')
             self.assertEqual(self.tray.displayed_icon, '#da4453')
-            finish('status', 0, stopped)
+            self.tray.update_status('Stopped', '')
             self.assertEqual(self.tray.displayed_icon, '#808080')
             finish('help', 1, error=b'Terminal failed')
-            finish('status', 0, stopped)
+            self.tray.update_status('Stopped', '')
             self.assertEqual(self.tray.displayed_icon, '#da4453')
             self.assertIn('Terminal failed', self.tray.tray.toolTip())
             finish('stop', 0)

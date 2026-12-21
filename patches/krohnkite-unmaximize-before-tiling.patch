@@ -1,16 +1,14 @@
 diff --git a/src/driver/kwin/kwindriver.ts b/src/driver/kwin/kwindriver.ts
-index bcc259a..b0a65f4 100644
+index 0aac65e..798f2fc 100644
 --- a/src/driver/kwin/kwindriver.ts
 +++ b/src/driver/kwin/kwindriver.ts
-@@ -142,12 +142,15 @@ class KWinDriver implements IDriverContext {
-       !client.hidden &&
+@@ -143,10 +143,12 @@ class KWinDriver implements IDriverContext {
        client.width * client.height > 10
      ) {
-+      if (client.maximizeMode > 0) {
-+        client.setMaximize(false, false);
-+      }
-+
        const window = this.windowMap.add(client);
++      // X11 clients must leave maximized mode before the first arrangement.
++      if (!window.shouldIgnore && client.maximizeMode > 0)
++        client.setMaximize(false, false);
        this.control.onWindowAdded(this, window);
        if (window.state !== WindowState.Unmanaged) {
          this.bindWindowEvents(window, client);
@@ -18,4 +16,3 @@ index bcc259a..b0a65f4 100644
          LOG?.send(LogModules.newWindowAdded, "", debugWin(client), {
            winClass: [`${client.resourceClass}`],
          });
-         return window;

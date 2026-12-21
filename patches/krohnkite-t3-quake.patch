@@ -1,9 +1,9 @@
 --- a/src/driver/kwin/kwindriver.ts
 +++ b/src/driver/kwin/kwindriver.ts
 @@ -151,7 +151,7 @@
-       }
- 
-       const window = this.windowMap.add(client);
+       // X11 clients must leave maximized mode before the first arrangement.
+       if (!window.shouldIgnore && client.maximizeMode > 0)
+         client.setMaximize(false, false);
 -      this.control.onWindowAdded(this, window);
 +      if (!this.borrowT3Tile(window)) this.control.onWindowAdded(this, window);
        if (window.state !== WindowState.Unmanaged) {

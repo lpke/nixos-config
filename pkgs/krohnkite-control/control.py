@@ -11,19 +11,16 @@ import subprocess
 import tempfile
 import time
 
-from PyQt6.QtCore import QCoreApplication, QObject, QTimer, pyqtClassInfo, pyqtSlot
+from PyQt6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer, pyqtClassInfo, pyqtSlot
 from PyQt6.QtDBus import QDBusConnection, QDBusMessage
 
 import lifecycle
+from readiness import INTERFACE, PLUGIN, StatusProbe
 
 
 SERVICE = 'io.github.lpke.KrohnkiteReload'
-INTERFACE = 'org.kde.kwin.Scripting'
-PLUGIN = 'krohnkite'
-
-
-class StopRefused(RuntimeError):
-    pass
+REQUIRED_FILES = ('metadata.json', 'contents/ui/main.qml', 'contents/ui/shortcuts.qml',
+                  'contents/ui/popup.qml', 'contents/code/script.js')
 
 
 def call(bus, service, path, interface, method, *args):
@@ -39,7 +36,9 @@ def scripting(bus, method, *args):
     return call(bus, 'org.kde.KWin', '/Scripting', INTERFACE, method, *args)
 
 
-def wait_unloaded(bus):
+def unload(bus):
+    if not scripting(bus, 'unloadScript', PLUGIN)[0]:
+        raise RuntimeError('KWin refused to stop Krohnkite.')
     deadline = time.monotonic() + 5
     while scripting(bus, 'isScriptLoaded', PLUGIN)[0]:
         if time.monotonic() > deadline:
@@ -48,7 +47,7 @@ def wait_unloaded(bus):
 
 
 def stage(source, cache):
-    for name in ('metadata.json', 'contents/ui/main.qml', 'contents/code/script.js'):
+    for name in REQUIRED_FILES:
         if not (source / name).is_file():
             raise RuntimeError(f'Incomplete Krohnkite package: {source / name}')
     bundle = Path(tempfile.mkdtemp(prefix='bundle-', dir=cache))
@@ -60,11 +59,7 @@ def stage(source, cache):
     return bundle
 
 
-def activate(bus, bundle, *, loaded=True):
-    if loaded:
-        if not scripting(bus, 'unloadScript', PLUGIN)[0]:
-            raise StopRefused('KWin refused to stop Krohnkite; no replacement was started.')
-        wait_unloaded(bus)
+def activate(bus, bundle):
     identity = scripting(bus, 'loadDeclarativeScript', str(bundle / 'contents/ui/main.qml'), PLUGIN)[0]
     if identity < 0:
         raise RuntimeError('KWin refused the replacement Krohnkite bundle.')
@@ -72,15 +67,38 @@ def activate(bus, bundle, *, loaded=True):
     scripting(bus, 'start')
 
 
-def replace(bus, source, cache):
-    # Copy every dependency, not just main.qml: Qt caches imported JS by URL.
+def reload_settings(bus, app):
+    call(bus, 'org.kde.KWin', '/KWin', 'org.kde.KWin', 'reconfigure')
+    acknowledge(bus, app)
+
+
+def replace(bus, app, source, cache):
+    previous = cache / 'last-good'
+    old = Path(previous.read_text().strip()) if previous.is_file() else None
+    # Copy every dependency to a fresh URL before touching the live driver.
+    # Qt caches imported JS by URL. Only roll back after a confirmed unload.
     bundle = stage(source, cache)
     try:
-        activate(bus, bundle)
-    except StopRefused:
+        unload(bus)
+    except RuntimeError:
         shutil.rmtree(bundle)
         raise
-    return bundle
+    try:
+        activate(bus, bundle)
+        reload_settings(bus, app)
+    except RuntimeError as error:
+        if not old or old.parent != cache or not old.is_dir():
+            raise
+        try:
+            if scripting(bus, 'isScriptLoaded', PLUGIN)[0]:
+                unload(bus)
+            activate(bus, old)
+            acknowledge(bus, app)
+        except RuntimeError as recovery:
+            raise RuntimeError(f'{error} Recovery also failed: {recovery}') from error
+        shutil.rmtree(bundle)
+        raise RuntimeError(f'{error} Restored the previous working script bundle.') from error
+    remember_bundle(cache, bundle)
 
 
 def recover(bus):
@@ -154,17 +172,24 @@ def acknowledge(bus, app):
         raise RuntimeError(completion.result)
 
 
-
 def kwin_available(bus):
     return call(bus, 'org.freedesktop.DBus', '/org/freedesktop/DBus',
                 'org.freedesktop.DBus', 'NameHasOwner', 'org.kde.KWin')[0]
 
 
 def status(bus):
-    if not kwin_available(bus):
-        return {'running': False, 'status': 'Unavailable'}
-    running = scripting(bus, 'isScriptLoaded', PLUGIN)[0]
-    return {'running': running, 'status': 'Running' if running else 'Stopped'}
+    loop = QEventLoop()
+    probe = StatusProbe(bus)
+    result = {}
+
+    def done(state, error):
+        result.update(running=state == 'Running', status=state)
+        loop.quit()
+
+    probe.finished.connect(done)
+    QTimer.singleShot(0, probe.start)
+    loop.exec()
+    return result
 
 
 def stop_tiler(bus):
@@ -173,9 +198,7 @@ def stop_tiler(bus):
     if not kwin_available(bus):
         return
     if scripting(bus, 'isScriptLoaded', PLUGIN)[0]:
-        if not scripting(bus, 'unloadScript', PLUGIN)[0]:
-            raise StopRefused('KWin refused to stop Krohnkite.')
-        wait_unloaded(bus)
+        unload(bus)
     call(bus, 'org.kde.KWin', '/KWin', 'org.kde.KWin', 'reconfigure')
 
 
@@ -186,9 +209,8 @@ def start_tiler(bus, app, cache):
     bundle = None
     if not scripting(bus, 'isScriptLoaded', PLUGIN)[0]:
         bundle = stage(Path(os.environ['KROHNKITE_PACKAGE']), cache)
-        activate(bus, bundle, loaded=False)
-    call(bus, 'org.kde.KWin', '/KWin', 'org.kde.KWin', 'reconfigure')
-    acknowledge(bus, app)
+        activate(bus, bundle)
+    reload_settings(bus, app)
     if bundle:
         remember_bundle(cache, bundle)
 
@@ -244,34 +266,14 @@ def main():
             return 0
         if not scripting(bus, 'isScriptLoaded', PLUGIN)[0]:
             raise RuntimeError('Krohnkite is stopped. Run krohnkite start first.')
-        bundle = None
-        previous = cache / 'last-good'
-        old_bundle = Path(previous.read_text().strip()) if previous.is_file() else None
-        if old_bundle and (old_bundle.parent != cache or not old_bundle.is_dir()):
-            old_bundle = None
-        try:
+        if args.action == 'restart':
+            replace(bus, app, Path(os.environ['KROHNKITE_PACKAGE']), cache)
+            print('Krohnkite script restarted.')
+        else:
             if args.action == 'recover':
                 recover(bus)
-            elif args.action == 'restart':
-                bundle = replace(bus, Path(os.environ['KROHNKITE_PACKAGE']), cache)
-            # Reparse kwinrc without restarting the compositor or the tiler.
-            call(bus, 'org.kde.KWin', '/KWin', 'org.kde.KWin', 'reconfigure')
-            acknowledge(bus, app)
-        except StopRefused:
-            raise
-        except RuntimeError as error:
-            if args.action != 'restart' or old_bundle is None:
-                raise
-            try:
-                activate(bus, old_bundle, loaded=scripting(bus, 'isScriptLoaded', PLUGIN)[0])
-                acknowledge(bus, app)
-            except RuntimeError as recovery:
-                raise RuntimeError(f'{error} Recovery also failed: {recovery}') from error
-            raise RuntimeError(f'{error} Restored the previous working script bundle.') from error
-        if bundle:
-            remember_bundle(cache, bundle)
-        print('KWin scripts recovered.' if args.action == 'recover' else
-              'Krohnkite settings reloaded.' if bundle is None else 'Krohnkite script restarted.')
+            reload_settings(bus, app)
+            print('KWin scripts recovered.' if args.action == 'recover' else 'Krohnkite settings reloaded.')
     return 0
 
 

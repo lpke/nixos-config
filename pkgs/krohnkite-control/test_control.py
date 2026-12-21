@@ -16,7 +16,7 @@ class ControlTests(unittest.TestCase):
         self.source = self.root / 'source'
         self.cache = self.root / 'cache'
         self.cache.mkdir()
-        for name in ('metadata.json', 'contents/ui/main.qml', 'contents/code/script.js'):
+        for name in control.REQUIRED_FILES:
             path = self.source / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(name)
@@ -32,43 +32,65 @@ class ControlTests(unittest.TestCase):
         control.shutil.rmtree(one)
         self.assertTrue(two.is_dir())
 
-    def test_incomplete_bundle_is_rejected_before_dbus(self):
-        (self.source / 'contents/code/script.js').unlink()
-        with patch.object(control, 'scripting') as scripting:
-            with self.assertRaisesRegex(RuntimeError, 'Incomplete'):
-                control.replace(None, self.source, self.cache)
-        scripting.assert_not_called()
-        self.assertEqual(list(self.cache.iterdir()), [])
+    def test_incomplete_bundle_leaves_a_running_tiler_and_rollback_cache_alone(self):
+        old = control.stage(self.source, self.cache)
+        control.remember_bundle(self.cache, old)
+        for name in ('contents/code/script.js', 'contents/ui/shortcuts.qml', 'contents/ui/popup.qml'):
+            path = self.source / name
+            path.unlink()
+            with self.subTest(name=name), patch.object(control, 'scripting') as scripting:
+                with self.assertRaisesRegex(RuntimeError, 'Incomplete'):
+                    control.replace(None, None, self.source, self.cache)
+                scripting.assert_not_called()
+            path.write_text(name)
+        self.assertEqual(list(self.cache.glob('bundle-*')), [old])
+        self.assertEqual((self.cache / 'last-good').read_text(), str(old))
 
     def test_stop_is_confirmed_before_replacement_starts(self):
         events = []
         def scripting(bus, method, *args):
             events.append(method)
-            return [True] if method == 'unloadScript' else [7] if method == 'loadDeclarativeScript' else []
+            return {'unloadScript': [True], 'isScriptLoaded': [False], 'loadDeclarativeScript': [7]}.get(method, [])
         with patch.object(control, 'scripting', side_effect=scripting), \
-             patch.object(control, 'wait_unloaded', side_effect=lambda bus: events.append('confirmed stopped')):
-            control.replace(None, self.source, self.cache)
-        self.assertEqual(events, ['unloadScript', 'confirmed stopped', 'loadDeclarativeScript', 'start'])
+             patch.object(control, 'reload_settings', side_effect=lambda *_: events.append('confirmed ready')):
+            control.replace(None, None, self.source, self.cache)
+        self.assertEqual(events, ['unloadScript', 'isScriptLoaded', 'loadDeclarativeScript', 'start', 'confirmed ready'])
 
     def test_failed_stop_does_not_start_a_second_tiler(self):
         with patch.object(control, 'scripting', return_value=[False]) as scripting:
             with self.assertRaisesRegex(RuntimeError, 'refused to stop'):
-                control.replace(None, self.source, self.cache)
+                control.replace(None, None, self.source, self.cache)
         self.assertEqual(scripting.call_count, 1)
         self.assertEqual(list(self.cache.iterdir()), [])
 
     def test_refused_replacement_is_reported(self):
-        with patch.object(control, 'scripting', side_effect=[[True], [-1]]), \
-             patch.object(control, 'wait_unloaded'):
+        with patch.object(control, 'scripting', side_effect=[[True], [False], [-1]]):
             with self.assertRaisesRegex(RuntimeError, 'refused the replacement'):
-                control.replace(None, self.source, self.cache)
+                control.replace(None, None, self.source, self.cache)
 
     def test_stop_timeout_does_not_start_replacement(self):
+        old = control.stage(self.source, self.cache)
+        control.remember_bundle(self.cache, old)
         with patch.object(control, 'scripting', return_value=[True]) as scripting, \
              patch.object(control.time, 'monotonic', side_effect=[0, 6]):
             with self.assertRaisesRegex(RuntimeError, 'did not finish stopping'):
-                control.wait_unloaded(None)
-        self.assertEqual(scripting.call_args.args[1], 'isScriptLoaded')
+                control.replace(None, None, self.source, self.cache)
+        self.assertEqual([c.args[1] for c in scripting.call_args_list], ['unloadScript', 'isScriptLoaded'])
+        self.assertEqual(list(self.cache.glob('bundle-*')), [old])
+
+    def test_failed_initialisation_restores_last_acknowledged_bundle(self):
+        old = control.stage(self.source, self.cache)
+        control.remember_bundle(self.cache, old)
+        with patch.object(control, 'unload') as unload, patch.object(control, 'activate') as activate, \
+             patch.object(control, 'scripting', return_value=[True]), \
+             patch.object(control, 'reload_settings', side_effect=RuntimeError('failed init')), \
+             patch.object(control, 'acknowledge') as ack:
+            with self.assertRaisesRegex(RuntimeError, 'failed init.*Restored'):
+                control.replace(None, None, self.source, self.cache)
+        self.assertEqual(unload.call_count, 2)
+        self.assertEqual(activate.call_args.args, (None, old))
+        ack.assert_called_once()
+        self.assertEqual(list(self.cache.glob('bundle-*')), [old])
 
     def test_recovery_accepts_an_already_loaded_plugin(self):
         with patch.object(control, 'call', side_effect=[[True], ['pending'], ['restarted'], []]) as call:
@@ -96,14 +118,19 @@ class LifecycleTests(unittest.TestCase):
 
     def test_stop_disables_autoload_before_unloading_and_does_not_stop_the_tray(self):
         events = []
+        replies = iter([[True], [True], [False]])
+
+        def scripting(bus, method, *args):
+            events.append(method)
+            return next(replies)
+
         with patch.object(control.lifecycle, 'enable', side_effect=lambda value: events.append(('enabled', value))), \
              patch.object(control, 'kwin_available', return_value=True), \
-             patch.object(control, 'scripting', side_effect=lambda _, method, *args: events.append(method) or [True]), \
-             patch.object(control, 'wait_unloaded', side_effect=lambda _: events.append('stopped')), \
+             patch.object(control, 'scripting', side_effect=scripting), \
              patch.object(control, 'call', side_effect=lambda *args: events.append(args[4])), \
              patch.object(control.lifecycle, 'quit_app') as quit_app:
             control.stop_tiler(None)
-        self.assertEqual(events, [('enabled', False), 'isScriptLoaded', 'unloadScript', 'stopped', 'reconfigure'])
+        self.assertEqual(events, [('enabled', False), 'isScriptLoaded', 'unloadScript', 'isScriptLoaded', 'reconfigure'])
         quit_app.assert_not_called()
 
     def test_stop_is_safe_after_kwin_has_exited(self):
@@ -124,13 +151,6 @@ class LifecycleTests(unittest.TestCase):
         enabled.assert_called_once_with(True)
         activate.assert_not_called()
         ack.assert_called_once_with(None, None)
-
-    def test_status_is_read_only(self):
-        with patch.object(control, 'kwin_available', return_value=True), \
-             patch.object(control, 'scripting', return_value=[False]), \
-             patch.object(control.lifecycle, 'enable') as enabled:
-            self.assertEqual(control.status(None), {'running': False, 'status': 'Stopped'})
-        enabled.assert_not_called()
 
 
 if __name__ == '__main__':

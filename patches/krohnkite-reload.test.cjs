@@ -33,7 +33,7 @@ function setup() {
         shortcuts: new Proxy({}, { get: (_, name) => () => ({activated: signal(name)}) }),
     });
     driver.main();
-    return { driver, workspace, settings, signals, timers, ...classes };
+    return { driver, workspace, settings, signals, signal, timers, ...classes };
 }
 
 test('settings reload preserves engine, tile order, layout object and manual floating state', () => {
@@ -81,6 +81,54 @@ test('reload refuses an active move or resize', () => {
     workspace.stackingOrder = [{move: true}];
     settings.screenGapLeft = 25;
     assert.throws(() => driver.reloadConfig(), /Finish moving or resizing/);
+});
+
+test('closing windows releases their handlers without disconnecting other windows', () => {
+    const { driver, signal, signals } = setup();
+    const baseline = driver.connections.length;
+    function attach(id) {
+        const client = new Proxy({ internalId: id, resourceClass: 'app', resourceName: 'app',
+            caption: '', windowRole: '', frameGeometry: {}, minSize: {}, maxSize: {} }, {
+            get(target, key) {
+                if (key.endsWith('Changed') || key.endsWith('Stepped') || key.endsWith('ToChange'))
+                    return signal(id + key);
+                return target[key];
+            },
+        });
+        const window = driver.windowMap.add(client);
+        driver.bindWindowEvents(window, client);
+        return client;
+    }
+    const sibling = attach('sibling');
+    const [remove] = signals.get('windowRemoved').callbacks;
+    for (let i = 0; i < 20; i++) {
+        const client = attach(String(i));
+        assert.equal(client.bufferGeometryChanged.callbacks.size, 1);
+        remove(client);
+        assert.equal(client.bufferGeometryChanged.callbacks.size, 0);
+        assert.equal(driver.connections.length, baseline);
+        assert.equal(driver.windowConnections.size, 1);
+        assert.equal(driver.windowMap.get(client), null);
+        assert.equal(sibling.bufferGeometryChanged.callbacks.size, 1);
+    }
+    driver.dispose();
+    assert.equal(driver.windowConnections.size, 0);
+    for (const s of signals.values()) assert.equal(s.callbacks.size, 0);
+});
+
+test('only managed windows are unmaximized before their first arrangement', () => {
+    const { driver, settings } = setup();
+    settings.ignoreClass = 'ignored';
+    driver.reloadConfig();
+    const events = [];
+    driver.control.onWindowAdded = () => events.push('arrange');
+    for (const resourceClass of ['ignored', 'managed']) {
+        driver.addWindow({ internalId: resourceClass, pid: 1, normalWindow: true, width: 500, height: 400,
+            resourceClass, resourceName: resourceClass, caption: '', windowRole: '', maximizeMode: 3,
+            frameGeometry: {}, minSize: {}, maxSize: {},
+            setMaximize: (h, v) => events.push([resourceClass, h, v]) });
+    }
+    assert.deepEqual(events, ['arrange', ['managed', false, false], 'arrange']);
 });
 
 test('shutdown disconnects native and shortcut handlers and retires captured callbacks', () => {

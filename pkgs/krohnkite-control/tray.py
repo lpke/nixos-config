@@ -1,12 +1,13 @@
 """Krohnkite controls using the same native Qt tray renderer as the other trays."""
 
-import json
 from pathlib import Path
 import signal
 import sys
 
 from PyQt6.QtCore import QProcess, QTimer
+from PyQt6.QtDBus import QDBusConnection
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from readiness import StatusProbe
 from tray_icon import primary_click_opens_menu, svg_icon
 
 
@@ -14,10 +15,11 @@ class Tray:
     def __init__(self, app):
         self.app = app
         self.processes = set()
-        self.polling = False
+        self.probe = StatusProbe(QDBusConnection.sessionBus())
+        self.probe.finished.connect(self.update_status)
         self.pending = None
         self.closing = False
-        self.state = {'running': False, 'status': 'Checking'}
+        self.state = 'Checking'
         self.error = ''
         self.status_error = ''
         source = Path(__file__).with_name('tiling.svg').read_text()
@@ -41,46 +43,57 @@ class Tray:
         self.tray.setContextMenu(self.menu)
         primary_click_opens_menu(self.tray)
         self.menu.aboutToShow.connect(self.poll)
-        self.tray.show()
         self.timer = QTimer(app)
         self.timer.timeout.connect(self.poll)
         self.timer.start(2000)
         app.aboutToQuit.connect(self.shutdown)
         self.display()
+        self.tray.show()
         self.poll()
 
     def display(self):
         status = {'start': 'Starting', 'stop': 'Stopping', 'reload': 'Reloading',
                   'restart': 'Restarting', 'recover': 'Recovering', 'quit': 'Quitting'}.get(self.pending)
-        status = status or self.state['status']
+        status = status or self.state
         self.summary.setText(f'Krohnkite: {status}')
         error = self.status_error or self.error
         self.tray.setToolTip(f'Krohnkite: {status}' + (f'\n{error}' if error else ''))
-        color = '#da4453' if error or self.state['status'] == 'Unavailable' else (
-            '#ffffff' if self.state['running'] else '#808080')
+        color = '#da4453' if error or self.state in ('Unavailable', 'Not ready') else (
+            '#ffffff' if self.state == 'Running' else '#808080')
         if color != self.displayed_icon:
             self.tray.setIcon(self.icons[color])
             self.displayed_icon = color
-        available = self.state['status'] in ('Running', 'Stopped') and self.pending is None
         for action, item in self.actions.items():
-            item.setEnabled(available and (not self.state['running'] if action == 'start' else self.state['running']))
+            if action == 'start':
+                enabled = self.state == 'Stopped'
+            elif action == 'reload':
+                enabled = self.state == 'Running'
+            else:
+                enabled = self.state in ('Running', 'Not ready')
+            item.setEnabled(enabled and self.pending is None)
         self.quit_action.setEnabled(self.pending is None)
 
     def command(self, action):
         if self.closing or (self.pending and action != 'help'):
             return
         if action != 'help':
+            self.probe.cancel()
             self.pending = action
             self.display()
-        self.run([action], polling=False, action=action)
+        self.run(action)
 
     def poll(self):
-        if self.closing or self.polling:
-            return
-        self.polling = True
-        self.run(['status', '--json'], polling=True)
+        if not self.closing and self.pending is None:
+            self.probe.start()
 
-    def run(self, arguments, polling=False, action=None):
+    def update_status(self, state, error):
+        if self.closing or self.pending:
+            return
+        self.state = state
+        self.status_error = error
+        self.display()
+
+    def run(self, action):
         process = QProcess(self.app)
         self.processes.add(process)
         timeout = QTimer(process)
@@ -99,30 +112,15 @@ class Tray:
                 error = process.errorString()
             if expired:
                 error = 'Krohnkite command timed out.'
-            if polling:
-                self.polling = False
-                try:
-                    if code or expired:
-                        raise ValueError(error or 'Could not read Krohnkite status.')
-                    state = json.loads(bytes(process.readAllStandardOutput()).decode())
-                    if not isinstance(state, dict) or state.get('status') not in ('Running', 'Stopped', 'Unavailable') or not isinstance(state.get('running'), bool):
-                        raise ValueError('Invalid Krohnkite status.')
-                    self.state = state
-                    self.status_error = ''
-                except (ValueError, TypeError) as failure:
-                    self.state = {'running': False, 'status': 'Unavailable'}
-                    self.status_error = str(failure)
-            else:
-                if action != 'help':
-                    self.pending = None
-                self.error = error if code or expired else ''
-                if self.error:
-                    self.tray.showMessage('Krohnkite', self.error, QSystemTrayIcon.MessageIcon.Warning)
+            if action != 'help':
+                self.pending = None
+            self.error = error if code or expired else ''
+            if self.error:
+                self.tray.showMessage('Krohnkite', self.error, QSystemTrayIcon.MessageIcon.Warning)
             self.processes.discard(process)
             process.deleteLater()
             self.display()
-            if not polling and not self.closing:
-                self.poll()
+            self.poll()
 
         def failed(error):
             if error == QProcess.ProcessError.FailedToStart:
@@ -131,13 +129,14 @@ class Tray:
         timeout.timeout.connect(expire)
         process.finished.connect(finish)
         process.errorOccurred.connect(failed)
-        process.start('krohnkite', arguments)
+        process.start('krohnkite', [action])
         if action != 'help':
-            timeout.start(6000 if polling else 45000)
+            timeout.start(45000)
 
     def shutdown(self):
         self.closing = True
         self.timer.stop()
+        self.probe.cancel()
         for process in tuple(self.processes):
             process.blockSignals(True)
             if process.state() != QProcess.ProcessState.NotRunning:

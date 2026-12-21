@@ -20,7 +20,7 @@ in stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     mkdir -p "$out/lib/krohnkite-control" "$out/bin" "$out/share/icons/hicolor/scalable/apps"
-    cp control.py lifecycle.py tray.py tiling.svg help.md "$out/lib/krohnkite-control/"
+    cp control.py lifecycle.py readiness.py tray.py tiling.svg help.md "$out/lib/krohnkite-control/"
     cp ${../tray-support/tray_icon.py} "$out/lib/krohnkite-control/tray_icon.py"
     cp tiling.svg "$out/share/icons/hicolor/scalable/apps/krohnkite.svg"
     for entry in control tray; do

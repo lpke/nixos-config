@@ -1,5 +1,5 @@
 diff --git a/res/main.qml b/res/main.qml
-index 872224d..7540a5d 100644
+index 872224d..b2f0588 100644
 --- a/res/main.qml
 +++ b/res/main.qml
 @@ -28,6 +28,8 @@ import "../code/script.js" as K
@@ -11,7 +11,7 @@ index 872224d..7540a5d 100644
  
      TaskManager.ActivityInfo {
          id: activityInfo
-@@ -53,7 +55,49 @@ Item {
+@@ -53,7 +55,65 @@ Item {
              "timerRoot": scriptRoot
          };
  
@@ -36,6 +36,22 @@ index 872224d..7540a5d 100644
 +            try { if (ready) driver.reloadConfig(); }
 +            catch (error) { console.warn("Krohnkite settings reload:", String(error)); }
 +        }
++    }
++    // A loaded component can still have failed in driver.main(). Status must
++    // also work during a drag, without reloading settings or moving windows.
++    ShortcutHandler {
++        name: "KrohnkiteCheckReady"
++        text: "Krohnkite: Check status"
++        sequence: ""
++        onActivated: statusReply.call()
++    }
++    DBusCall {
++        id: statusReply
++        service: "io.github.lpke.KrohnkiteStatus"
++        path: "/Status"
++        dbusInterface: "io.github.lpke.KrohnkiteStatus"
++        method: "Ready"
++        arguments: [scriptRoot.ready]
 +    }
 +    ShortcutHandler {
 +        name: "KrohnkiteReloadConfig"
@@ -63,20 +79,30 @@ index 872224d..7540a5d 100644
      Loader {
          id: shortcutsLoader;
 diff --git a/src/driver/kwin/kwindriver.ts b/src/driver/kwin/kwindriver.ts
-index 6a6630e..f7dca4c 100644
+index fe25c90..d6b38cb 100644
 --- a/src/driver/kwin/kwindriver.ts
 +++ b/src/driver/kwin/kwindriver.ts
-@@ -103,6 +103,9 @@ class KWinDriver implements IDriverContext {
+@@ -29,6 +29,8 @@
+ var KWIN: KWin;
+ var KWIN_DRIVER_GENERATION = 0;
+
++type SignalConnections = Array<{ signal: QSignal; callback: (...args: any[]) => void }>;
++
+ class KWinDriver implements IDriverContext {
+   public static backendName: string = "kwin";
+
+@@ -103,6 +105,10 @@ class KWinDriver implements IDriverContext {
    private windowMap: WrapperMap<Window, WindowClass>;
    private entered: boolean;
    private generation: number;
 +  private disposed = false;
 +  private started = false;
-+  private connections: Array<{ signal: QSignal; callback: (...args: any[]) => void }> = [];
++  private connections: SignalConnections = [];
++  private windowConnections = new Map<WindowClass, SignalConnections>();
  
    constructor(api: Api) {
      KWIN = api.kwin;
-@@ -125,6 +128,8 @@ class KWinDriver implements IDriverContext {
+@@ -125,6 +131,8 @@ class KWinDriver implements IDriverContext {
     */
  
    public main() {
@@ -85,7 +111,7 @@ index 6a6630e..f7dca4c 100644
      CONFIG = KWINCONFIG = new KWinConfig();
      LOG?.send(LogModules.printConfig, undefined, `Config: ${CONFIG}`);
  
-@@ -137,6 +142,60 @@ class KWinDriver implements IDriverContext {
+@@ -137,6 +145,67 @@ class KWinDriver implements IDriverContext {
      }
    }
  
@@ -132,21 +158,28 @@ index 6a6630e..f7dca4c 100644
 +    return true;
 +  }
 +
++  private disconnectAll(connections: SignalConnections): void {
++    for (const { signal, callback } of connections) {
++      try { signal.disconnect(callback); } catch (_) { /* QObject already gone. */ }
++    }
++    connections.length = 0;
++  }
++
 +  // QML component destruction must retire callbacks explicitly. A generation
 +  // variable alone cannot protect a different imported JS URL after an upgrade.
 +  public dispose(): void {
 +    if (this.disposed) return;
 +    this.disposed = true;
-+    for (const { signal, callback } of this.connections.splice(0)) {
-+      try { signal.disconnect(callback); } catch (_) { /* QObject already gone. */ }
-+    }
++    this.disconnectAll(this.connections);
++    this.windowConnections.forEach(connections => this.disconnectAll(connections));
++    this.windowConnections.clear();
 +    KWinTimerPool.instance.dispose();
 +  }
 +
    private addWindow(client: Window): WindowClass | null {
      if (
        !client.deleted &&
-@@ -216,7 +275,7 @@ class KWinDriver implements IDriverContext {
+@@ -215,7 +284,7 @@ class KWinDriver implements IDriverContext {
    }
  
    public setTimeout(func: () => void, timeout: number) {
@@ -155,7 +188,7 @@ index 6a6630e..f7dca4c 100644
    }
  
    public showNotification(text: string) {
-@@ -225,6 +284,11 @@ class KWinDriver implements IDriverContext {
+@@ -224,6 +293,11 @@ class KWinDriver implements IDriverContext {
    }
    //#endregion
  
@@ -167,7 +200,7 @@ index 6a6630e..f7dca4c 100644
    private bindShortcut() {
      const callbackShortcut = (shortcut: Shortcut) => {
        return () => {
-@@ -247,92 +311,60 @@ class KWinDriver implements IDriverContext {
+@@ -246,92 +320,60 @@ class KWinDriver implements IDriverContext {
            nativeFocus();
        });
      };
@@ -314,7 +347,7 @@ index 6a6630e..f7dca4c 100644
  
      const callbackShortcutLayout = (layoutClass: ILayoutClass) => {
        return () => {
-@@ -344,45 +376,34 @@ class KWinDriver implements IDriverContext {
+@@ -343,45 +385,34 @@ class KWinDriver implements IDriverContext {
        };
      };
  
@@ -383,14 +416,95 @@ index 6a6630e..f7dca4c 100644
        typeof this.workspace === "undefined"
      );
    }
-@@ -402,6 +423,7 @@ class KWinDriver implements IDriverContext {
+@@ -392,15 +423,19 @@ class KWinDriver implements IDriverContext {
+    */
+   private connect(
+     signal: Signal<(...args: any[]) => void>,
+-    handler: (..._: any[]) => void
++    handler: (..._: any[]) => void,
++    connections = this.connections
+   ): () => void {
+     const wrapper = (...args: any[]) => {
++      // A queued callback can arrive after its window has already closed.
++      if (!connections.length) return;
+       /* HACK: `workspace` become undefined when the script is disabled. */
+       if (this.isStaleDriver())
+         signal.disconnect(wrapper);
        else this.enter(() => handler.apply(this, args));
      };
      signal.connect(wrapper);
-+    this.connections.push({ signal, callback: wrapper });
++    connections.push({ signal, callback: wrapper });
  
      return wrapper;
    }
+@@ -500,4 +535,9 @@ class KWinDriver implements IDriverContext {
+       if (window) {
+-        if (!this.returnT3Tile(window)) this.control.onWindowRemoved(this, window);
++        const connections = this.windowConnections.get(window);
++        if (connections) {
++          this.windowConnections.delete(window);
++          this.disconnectAll(connections);
++        }
+         this.windowMap.remove(client);
++        if (!this.returnT3Tile(window)) this.control.onWindowRemoved(this, window);
+       }
+@@ -511,5 +551,10 @@ class KWinDriver implements IDriverContext {
+   private bindWindowEvents(window: WindowClass, client: Window) {
++    const connections: SignalConnections = [];
++    this.windowConnections.set(window, connections);
++    const connect = (signal: QSignal, handler: (...args: any[]) => void) =>
++      this.connect(signal, handler, connections);
++
+     let moving = false;
+     let resizing = false;
+-    this.connect(client.activitiesChanged, () => {
++    connect(client.activitiesChanged, () => {
+       LOG?.send(
+@@ -529,3 +574,3 @@ class KWinDriver implements IDriverContext {
+
+-    this.connect(client.bufferGeometryChanged, () => {
++    connect(client.bufferGeometryChanged, () => {
+       LOG?.send(
+@@ -544,3 +589,3 @@ class KWinDriver implements IDriverContext {
+
+-    this.connect(client.desktopsChanged, () => {
++    connect(client.desktopsChanged, () => {
+       LOG?.send(
+@@ -554,3 +599,3 @@ class KWinDriver implements IDriverContext {
+
+-    this.connect(client.fullScreenChanged, () => {
++    connect(client.fullScreenChanged, () => {
+       LOG?.send(
+@@ -568,3 +613,3 @@ class KWinDriver implements IDriverContext {
+
+-    this.connect(client.interactiveMoveResizeStepped, (geometry) => {
++    connect(client.interactiveMoveResizeStepped, (geometry) => {
+       LOG?.send(
+@@ -579,3 +624,3 @@ class KWinDriver implements IDriverContext {
+
+-    this.connect(client.maximizedAboutToChange, (mode: MaximizeMode) => {
++    connect(client.maximizedAboutToChange, (mode: MaximizeMode) => {
+       LOG?.send(
+@@ -592,3 +637,3 @@ class KWinDriver implements IDriverContext {
+
+-    this.connect(client.minimizedChanged, () => {
++    connect(client.minimizedChanged, () => {
+       LOG?.send(
+@@ -608,3 +653,3 @@ class KWinDriver implements IDriverContext {
+
+-    this.connect(client.moveResizedChanged, () => {
++    connect(client.moveResizedChanged, () => {
+       LOG?.send(
+@@ -630,3 +675,3 @@ class KWinDriver implements IDriverContext {
+
+-    this.connect(client.outputChanged, () => {
++    connect(client.outputChanged, () => {
+       LOG?.send(
+@@ -644,3 +689,3 @@ class KWinDriver implements IDriverContext {
+     if (CONFIG.floatSkipPager) {
+-      this.connect(client.skipPagerChanged, () => {
++      connect(client.skipPagerChanged, () => {
+         this.control.onWindowSkipPagerChanged(this, window, client.skipPager);
 diff --git a/src/driver/kwin/kwinsettimeout.ts b/src/driver/kwin/kwinsettimeout.ts
 index 11392b4..041e7ab 100644
 --- a/src/driver/kwin/kwinsettimeout.ts

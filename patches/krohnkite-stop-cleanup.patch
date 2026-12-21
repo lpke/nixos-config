@@ -3,8 +3,8 @@ index f7dca4c..0974b85 100644
 --- a/src/driver/kwin/kwindriver.ts
 +++ b/src/driver/kwin/kwindriver.ts
 @@ -194,6 +194,12 @@ class KWinDriver implements IDriverContext {
-       try { signal.disconnect(callback); } catch (_) { /* QObject already gone. */ }
-     }
+     this.windowConnections.forEach(connections => this.disconnectAll(connections));
+     this.windowConnections.clear();
      KWinTimerPool.instance.dispose();
 +    for (const native of this.workspace.stackingOrder) {
 +      try {

@@ -27,14 +27,14 @@ def check(root, cli):
     def control(*args):
         return subprocess.run([str(cli), *args], check=True, capture_output=True, text=True, timeout=15).stdout
 
-    def running():
-        return json.loads(control('status', '--json'))['running']
+    def status():
+        return json.loads(control('status', '--json'))['status']
 
     def wait_stopped():
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             result = manager('systemctl', '--user', 'show', unit, '--property=ActiveState', '--value', check=False)
-            if result.stdout.strip() not in ('active', 'activating', 'deactivating') and not running():
+            if result.stdout.strip() not in ('active', 'activating', 'deactivating') and status() == 'Stopped':
                 return
             time.sleep(.1)
         raise RuntimeError('Tray shutdown did not stop the private tiler.')
@@ -53,7 +53,7 @@ def check(root, cli):
         arguments.extend(f'--setenv={key}={value}' for key, value in environment.items())
         arguments.append(str(cli.with_name('krohnkite-tray')))
         manager(*arguments)
-        assert running(), 'Service startup must start tiling.'
+        assert status() == 'Running', 'Service startup must start tiling.'
         pid = int(manager('systemctl', '--user', 'show', unit, '--property=MainPID', '--value').stdout.strip())
         assert pid > 0
         return pid
@@ -61,16 +61,16 @@ def check(root, cli):
     try:
         pid = launch()
         control('--backend', 'stop')
-        assert not running()
+        assert status() == 'Stopped'
         os.kill(pid, 0)
         assert manager('systemctl', '--user', 'is-active', unit).stdout.strip() == 'active'
         # Reconfigure must respect Stop, just as it does during a rebuild.
         subprocess.run(['qdbus', 'org.kde.KWin', '/KWin', 'org.kde.KWin.reconfigure'], check=True,
                        capture_output=True, timeout=5)
         time.sleep(.3)
-        assert not running()
+        assert status() == 'Stopped'
         control('--backend', 'start')
-        assert running()
+        assert status() == 'Running'
         assert int(manager('systemctl', '--user', 'show', unit, '--property=MainPID', '--value').stdout) == pid
         print('SERVICE_CHECK PASS Stop keeps the tray alive; Start restores tiling; rebuild reconfigure respects Stop')
         manager('systemctl', '--user', 'kill', '--signal=SIGKILL', '--kill-whom=main', unit)

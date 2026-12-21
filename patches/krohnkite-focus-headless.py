@@ -158,6 +158,34 @@ def check_focus_lifecycle(root, processes):
     def control(action):
         subprocess.run([cli, action], check=True, timeout=15)
 
+    def status():
+        return json.loads(subprocess.check_output([cli, 'status', '--json'], timeout=5))
+
+    broken = root / 'broken-bundle'
+    wrapper = Path(cli).read_bytes()
+    python = re.search(rb'/nix/store/[^\x00\s\'\"]+/bin/python', wrapper).group(0).decode()
+    package = Path(os.environ['KROHNKITE_TEST_PACKAGE'])
+    shutil.copytree(package / 'share/kwin/scripts/krohnkite', broken)
+    broken.chmod(0o700)
+    qml = broken / 'contents/ui/main.qml'
+    qml.chmod(0o600)
+    original = qml.read_text()
+
+    def try_restart():
+        return subprocess.run([
+            python, str(Path(cli).parent.parent / 'lib/krohnkite-control/control.py'), 'restart',
+        ], env=os.environ | {'KROHNKITE_PACKAGE': str(broken)}, capture_output=True, text=True, timeout=20)
+
+    # No rollback bundle exists yet. A failed component stays registered in KWin.
+    qml.write_text(original.replace('driver.main();', 'throw new Error("startup test");'))
+    outcome = try_restart()
+    assert outcome.returncode == 1 and 'initialization did not finish' in outcome.stderr, outcome.stderr
+    assert scripting("isScriptLoaded", "s", "krohnkite")[0]
+    assert status() == {'running': False, 'status': 'Not ready'}
+    control('restart')
+    assert status() == {'running': True, 'status': 'Running'}
+    print('RELOAD_CHECK PASS failed initialization is reported separately from running')
+
     script('workspace.activeWindow = apps[0];')
     bus("/component/kwin", "org.kde.kglobalaccel.Component", "invokeShortcut",
         "s", "KrohnkiteToggleFloat", service="org.kde.kglobalaccel")
@@ -176,6 +204,17 @@ def check_focus_lifecycle(root, processes):
     script("", 'workspace.activeWindow.frameGeometry.width === 500 && '
                'workspace.activeWindow.frameGeometry.height === 400')
     print("RELOAD_CHECK PASS settings refresh preserves a manually floated window")
+
+    # With a last-good bundle present, validation must still leave the driver alone.
+    (broken / 'contents/ui').chmod(0o700)
+    qml.unlink()
+    outcome = try_restart()
+    assert outcome.returncode == 1 and 'Incomplete Krohnkite package' in outcome.stderr, outcome.stderr
+    assert 'Restored' not in outcome.stderr
+    assert status()['running']
+    script("", 'workspace.activeWindow.frameGeometry.width === 500 && '
+               'workspace.activeWindow.frameGeometry.height === 400')
+    print('RELOAD_CHECK PASS incomplete package leaves the floating layout untouched')
 
     settings['Script-krohnkite']['screenGapLeft'] = '17'
     with config.open('w') as stream:
@@ -206,19 +245,9 @@ def check_focus_lifecycle(root, processes):
         floating_after_reload()
     print("RELOAD_CHECK PASS three fresh-bundle restarts preserve functional floating")
 
-    # Deliberately reject a bad replacement, then prove the prior tiler works.
-    broken = root / 'broken-bundle'
-    wrapper = Path(cli).read_bytes()
-    python = re.search(rb'/nix/store/[^\x00\s\'\"]+/bin/python', wrapper).group(0).decode()
-    package = Path(os.environ['KROHNKITE_TEST_PACKAGE'])
-    shutil.copytree(package / 'share/kwin/scripts/krohnkite', broken)
-    broken.chmod(0o700)
-    qml = broken / 'contents/ui/main.qml'
-    qml.chmod(0o600)
+    # This one passes staging but fails after unload. Rollback must work.
     qml.write_text('This is deliberately invalid QML for the recovery test.\n')
-    outcome = subprocess.run([
-        python, str(Path(cli).parent.parent / 'lib/krohnkite-control/control.py'), 'restart',
-    ], env=os.environ | {'KROHNKITE_PACKAGE': str(broken)}, capture_output=True, text=True, timeout=20)
+    outcome = try_restart()
     assert outcome.returncode == 1 and 'Restored the previous working' in outcome.stderr, outcome.stderr
     floating_after_reload()
     print('RELOAD_CHECK PASS a rejected bundle restores a working tiler')
