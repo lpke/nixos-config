@@ -7,6 +7,7 @@ let
   gimpLatest = pkgs.callPackage ../pkgs/gimp-latest {};
   adobeDngConverter = pkgs.callPackage ../pkgs/adobe-dng-converter {};
   adobePhotoshop = pkgs.callPackage ../pkgs/adobe-photoshop {};
+  hex = pkgs.callPackage ../pkgs/hex {};
   voquill = pkgs.callPackage ../pkgs/voquill {
     version = "0.0.652";
     hash = "sha256-mJXA84lG7jbRdrBx9U6np1G60gi6sPsbTU/oqod3+Lo=";
@@ -439,6 +440,8 @@ in
   hardware.uinput.enable = true;
   users.groups.uinput.members = [ "luke" ];
 
+  systemd.packages = [ hex ]; # Hex supplies its own per-user dictation service
+
   # for voquill
   systemd.user.services.ydotoold = {
     description = "ydotool Wayland input daemon";
@@ -646,6 +649,7 @@ in
     vivaldi
     google-chrome
     spotify
+    hex
     voquill
     flatpak
     gdrive3
