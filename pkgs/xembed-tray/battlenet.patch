@@ -1,0 +1,25 @@
+--- a/xembed-sni-proxy/sniproxy.cpp
++++ b/xembed-sni-proxy/sniproxy.cpp
+@@ -16,2 +16,4 @@
+ #include <QScreen>
++#include <QCryptographicHash>
++#include <QStandardPaths>
+ #include <QTimer>
+@@ -479,2 +481,17 @@
+     KDbusImageStruct dbusImage(m_pixmap.toImage());
++    // Wine leaves the tray title empty and shares its Steam class with WoW.
++    // Match only Battle.net's ordinary icon, preserving badges and other frames.
++    if (dbusImage.width == 24 && dbusImage.height == 24
++        && QCryptographicHash::hash(dbusImage.data, QCryptographicHash::Sha256).toHex()
++            == "17370cdc9ea62ce9c8e2bd1e417f4b859db69523f91d2842d3c1a8de4841d2c3") {
++        const auto path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("icons/battlenet.png"));
++        const QImage icon(path);
++        if (!icon.isNull()) {
++            KDbusImageVector sizes;
++            for (int size : {16, 20, 22, 24, 25, 28, 30, 32, 36, 40, 44, 48, 64}) {
++                sizes.append(KDbusImageStruct(icon.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
++            }
++            return sizes;
++        }
++    }
+     return KDbusImageVector() << dbusImage;

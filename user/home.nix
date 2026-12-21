@@ -6,6 +6,7 @@
 # `flake.nix` outputs > modules > home-manager.users.luke...
 let
   systemMonitor = import ./plasma/apps/system-monitor.nix { inherit lib; };
+  xembedTray = pkgs.callPackage ../pkgs/xembed-tray {};
   windowTitleApplet = pkgs.callPackage ../pkgs/window-title-applet {};
 
 in
@@ -62,6 +63,11 @@ in
     (import ./autostart)
     systemMonitor.customSensorConfigFile
     {
+      "systemd/user/plasma-xembedsniproxy.service.d/icons.conf".text = ''
+        [Service]
+        ExecStart=
+        ExecStart=${xembedTray}/bin/xembedsniproxy
+      '';
       # Start the packaged listener with Plasma, without opening the settings window.
       "systemd/user/graphical-session.target.wants/hex.service".source =
         config.lib.file.mkOutOfStoreSymlink "/etc/systemd/user/hex.service";
