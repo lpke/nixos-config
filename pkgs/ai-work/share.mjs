@@ -27,26 +27,27 @@ function bridge(origin, allow) {
       res.writeHead(403).end();
       return;
     }
-    const headers = { host: local };
+    // The remote listener has already verified the tailnet login and host.
+    // Carry that identity across all app requests, including new API routes.
+    const site = req.headers['sec-fetch-site'];
+    const owner = mode === 'remote' && (!site || site === 'same-origin');
+    const headers = { host: local, 'x-ai-work-access': owner ? 'owner' : 'lan' };
     if (req.headers.origin) headers.origin = 'http://' + local;
-    for (const name of ['content-type', 'x-workspace', 'sec-fetch-dest', 'range'])
+    for (const name of ['content-type', 'x-workspace', 'sec-fetch-dest', 'range', 'accept-encoding', 'if-none-match'])
       if (req.headers[name]) headers[name] = req.headers[name];
     // Media elements fetch a granted file separately, without the Skills POST header.
     const skills = req.method === 'POST' && req.url === '/api/skills';
     const file = req.method === 'GET' && /^\/api\/file\/[\w-]+(?:\?|$)/.test(req.url);
     if (skills || file) {
-      if (mode !== 'remote' || (skills && req.headers['x-ai-work-skills'] !== '1') ||
-          (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
+      if (!owner || (skills && req.headers['x-ai-work-skills'] !== '1')) {
         res.writeHead(403).end();
         return;
       }
-      headers['x-ai-work-access'] = 'owner';
       if (skills) headers['x-ai-work-skills'] = '1';
     }
     // The document viewer checks the browser's own site classification before running scripts.
-    if (mode === 'remote' && req.method === 'GET' && headers['sec-fetch-dest'] === 'iframe' &&
-        req.headers['sec-fetch-site'])
-      headers['sec-fetch-site'] = req.headers['sec-fetch-site'];
+    if (mode === 'remote' && req.method === 'GET' && headers['sec-fetch-dest'] === 'iframe' && site)
+      headers['sec-fetch-site'] = site;
     const backend = request(
       { host: '127.0.0.1', port, path: req.url, method: req.method, headers, agent: false },
       (reply) => {
