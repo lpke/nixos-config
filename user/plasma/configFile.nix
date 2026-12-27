@@ -131,7 +131,7 @@ in lib.foldl' lib.recursiveUpdate {} [
           DoubleClickViewAction = "show_terminal_panel";
         };
         Search = {
-          SearchTool = "Baloo";
+          SearchTool = "Filenamesearch";
         };
         # AKA preview panel
         InformationPanel = {
@@ -184,11 +184,10 @@ in lib.foldl' lib.recursiveUpdate {} [
         "Executable scripts".behaviourOnLaunch = "alwaysAsk";
       };
 
-      # baloo (search tool/indexer used by KDE)
+      # Search on demand. Indexing generated files in hidden trees caused sustained SSD writes.
       baloofilerc = {
-        General = {
-          "index hidden folders" = true;
-        };
+        "Basic Settings"."Indexing-Enabled" = false;
+        General."index hidden folders" = false;
       };
 
       ktrashrc = {

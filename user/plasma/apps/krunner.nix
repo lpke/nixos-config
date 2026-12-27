@@ -16,7 +16,7 @@
     krunnerrc = {
       # plugins with priority in search results
       "Plugins/Favorites".plugins = "krunner_services,krunner_sessions,krunner_powerdevil,krunner_systemsettings";
-      Plugins.baloosearchEnabled = true; # use indexed search
+      Plugins.baloosearchEnabled = false;
       Plugins.krunner_webshortcutsEnabled = false;
     };
   };
