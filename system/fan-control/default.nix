@@ -61,7 +61,7 @@ let
   gridConfigFile = pkgs.writeText "nzxt-grid-v2-fan-control.json" (builtins.toJSON {
     devicePaths = gridDevicePaths;
     statusDir = "/run/nzxt-grid-v2";
-    inherit (fanControl.grid) controlIntervalSeconds hysteresisPercent smoothSources;
+    inherit (fanControl.grid) controlIntervalSeconds hysteresisPercent smoothSources failsafe;
     nvidiaSmi = "${config.hardware.nvidia.package.bin}/bin/nvidia-smi";
     channels = lib.mapAttrsToList
       (channel: settings: {
@@ -135,14 +135,18 @@ let
               try:
                   if read_text(hwmon / "name") != device_name:
                       continue
-                  for label_path in sorted(hwmon.glob("temp*_label")):
+                  label_paths = sorted(hwmon.glob("temp*_label"))
+              except (OSError, ValueError):
+                  continue
+              for label_path in label_paths:
+                  try:
                       label = read_text(label_path)
                       input_path = label_path.with_name(
                           label_path.name.replace("_label", "_input")
                       )
                       temps[label] = int(read_text(input_path)) / 1000.0
-              except (OSError, ValueError):
-                  continue
+                  except (OSError, ValueError):
+                      continue
           return temps
 
 
@@ -367,6 +371,7 @@ let
 
           log.info("Grid+ V2 control active using %s", device)
           last_percent = {}
+          missed_readings = {}
           smooth_state = {}
 
           while not stop_requested:
@@ -378,15 +383,26 @@ let
                   source = channel["source"]
                   temp = temps.get(source)
                   if temp is None:
-                      log.warning(
-                          "channel %s %s skipped: no %s temperature",
-                          channel["channel"],
-                          channel["name"],
-                          source,
-                      )
-                      continue
+                      missed = missed_readings.get(channel["channel"], 0) + 1
+                      missed_readings[channel["channel"]] = missed
+                      if missed < CONFIG["failsafe"]["missedReadings"]:
+                          target_percent[channel["channel"]] = last_percent.get(
+                              channel["channel"], 0
+                          )
+                          log.warning(
+                              "channel %s %s skipped: no %s temperature",
+                              channel["channel"],
+                              channel["name"],
+                              source,
+                          )
+                          continue
+                      desired = grid_percent(CONFIG["failsafe"]["percent"])
+                      reading = f"failsafe, no {source} temperature"
+                  else:
+                      missed_readings.pop(channel["channel"], None)
+                      desired = grid_percent(interpolate(channel["curve"], temp))
+                      reading = f"{source} {temp:.1f} C"
 
-                  desired = grid_percent(interpolate(channel["curve"], temp))
                   target_percent[channel["channel"]] = desired
                   previous = last_percent.get(channel["channel"])
                   changed = (
@@ -407,12 +423,11 @@ let
                           continue
                       last_percent[channel["channel"]] = desired
                       log.info(
-                          "channel %s %s -> %s%% from %s %.1f C",
+                          "channel %s %s -> %s%% from %s",
                           channel["channel"],
                           channel["name"],
                           desired,
-                          source,
-                          temp,
+                          reading,
                       )
 
               for channel in range(1, 7):
@@ -520,8 +535,9 @@ assert lib.assertMsg
   systemd.services.nzxt-kraken-z53-fan-control = {
     description = "Apply NZXT Kraken Z53 pump and radiator fan curves";
     wantedBy = [ "multi-user.target" ];
-    wants = [ "systemd-udev-settle.service" ];
-    after = [ "systemd-udev-settle.service" ];
+
+    # Keep retrying: cold boots often need a second attempt.
+    startLimitIntervalSec = 0;
 
     path = [ pkgs.liquidctl ];
 
@@ -530,12 +546,20 @@ assert lib.assertMsg
       RemainAfterExit = true;
       Restart = "on-failure";
       RestartSec = "5s";
-      StartLimitIntervalSec = "3min";
-      StartLimitBurst = 12;
     };
 
     script = ''
       set -euo pipefail
+
+      # Wait for the kernel driver to report coolant, then continue regardless.
+      for _ in $(seq 15); do
+        for name in /sys/class/hwmon/hwmon*/name; do
+          if [ "$(cat "$name")" = z53 ] && cat "''${name%name}temp1_input" >/dev/null 2>&1; then
+            break 2
+          fi
+        done
+        sleep 1
+      done
 
       # The Z53 can acknowledge consecutive writes but retain the old pump curve.
       liquidctl --match "${fanControl.kraken.liquidctlMatch}" initialize
@@ -551,8 +575,7 @@ assert lib.assertMsg
   systemd.services.nzxt-grid-v2-fan-control = {
     description = "Apply NZXT Grid+ V2 case fan curves";
     wantedBy = [ "multi-user.target" ];
-    wants = [ "systemd-udev-settle.service" ];
-    after = [ "systemd-udev-settle.service" ];
+    startLimitIntervalSec = 0;
 
     serviceConfig = {
       ExecStart = "${gridControlScript}";

@@ -64,6 +64,12 @@ in
     # Ignore target changes smaller than this many percentage points.
     hysteresisPercent = 5;
 
+    # Speed for channels whose temperature source is missing for this many loops.
+    failsafe = {
+      missedReadings = 3;
+      percent = 100;
+    };
+
     # alpha: 1 = instant response, lower = smoother.
     # fallAlpha is lower so brief spikes settle quietly instead of bouncing.
     smoothSources = {

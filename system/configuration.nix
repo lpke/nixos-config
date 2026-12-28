@@ -190,11 +190,10 @@ in
   systemd.services.nzxt-kraken-z53-lcd = {
     description = "Set NZXT Kraken Z53 LCD to liquid temperature screen";
     wantedBy = [ "multi-user.target" ];
-    wants = [ "systemd-udev-settle.service" ];
-    after = [
-      "systemd-udev-settle.service"
-      "nzxt-kraken-z53-fan-control.service"
-    ];
+    after = [ "nzxt-kraken-z53-fan-control.service" ];
+
+    # Keep retrying: cold boots often need a second attempt.
+    startLimitIntervalSec = 0;
 
     path = [ pkgs.liquidctl ];
 
@@ -203,8 +202,6 @@ in
       RemainAfterExit = true;
       Restart = "on-failure";
       RestartSec = "5s";
-      StartLimitIntervalSec = "3min";
-      StartLimitBurst = 12;
     };
 
     script = ''

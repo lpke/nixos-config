@@ -47,6 +47,8 @@ Empty Grid channels currently report `0 RPM` and `0 W`. Their percent/voltage ca
 
 Curves are based on coolant temperature, not CPU package temperature.
 
+The service waits up to 15 seconds for the driver to report coolant, then retries every 5 seconds until it succeeds. The first attempt often fails after a cold boot.
+
 ### Grid+ V2
 
 `nzxt-grid-v2-fan-control.service` is a long-running daemon. Grid+ V2 does not store temperature curves in hardware, so Linux must keep calculating and sending fan targets.
@@ -61,6 +63,8 @@ Each loop:
 6. Rounds to 5% steps.
 7. Writes a new Grid target only when the target changes by at least `hysteresisPercent`.
 8. Publishes Grid status files in `/run/nzxt-grid-v2`.
+
+If a channel's temperature source is missing for `failsafe.missedReadings` loops, the channel runs at `failsafe.percent` until the reading returns.
 
 Grid telemetry updates at the same cadence as the control loop. There is no separate telemetry polling daemon now.
 
@@ -159,7 +163,7 @@ nzxt-grid-v2-status
 Check KDE sensor IDs:
 
 ```bash
-kstatsviewer --list | rg 'grid_v2|z53|gpu/gpu1|spd5118|nvme'
+kstatsviewer --list | rg 'grid_v2|z53|gpu/gpu0|spd5118|nvme'
 ```
 
 Watch Grid decisions:
