@@ -31,6 +31,12 @@ in
 
   input.keyboard.options = lib.splitString "," osConfig.services.xserver.xkb.options;
 
+  # plasma-manager owns this file and clears both choices when they are unset.
+  searchPlugins.webSearchKeywords = {
+    default = "duckduckgo";
+    preferred = [ "wikit" "wikipedia" "youtube" "yahoo" "google" ];
+  };
+
   shortcuts = lib.recursiveUpdate (withDeps ./shortcuts.nix) {
     # Retire the old primary-only action, including its cached KService command.
     "plasma-manager-commands.desktop".display-brightness-toggle = [];

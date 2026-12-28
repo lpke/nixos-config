@@ -24,7 +24,10 @@ let
     Appearance = {
       BoldIntense = true;
       BorderWhenActive = false;
+      WordMode = false; # leaves glyph gaps: https://bugs.kde.org/show_bug.cgi?id=524784
     };
+    # Delays Escape in Neovim: https://bugs.kde.org/show_bug.cgi?id=524772
+    "Terminal Features".KittyKeyboardEnabled = false;
     Scrolling = {
       HighlightScrolledLines = false;
       HistoryMode = 2;

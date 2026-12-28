@@ -70,14 +70,17 @@ let
         visible = false;
       };
       Substitutions = {
-        subsMatchApp = ''"Telegram Desktop","Gimp-.*","org.gimp.GIMP.Stable.desktop","soffice.bin","Spotify.*","Plasma Desktop Workspace","java","bolt"'';
+        subsMatchApp = ''"Telegram Desktop","Gimp-.*","org.gimp.GIMP.Stable.desktop","soffice.bin","Spotify.*","^Plasma$","java","bolt"'';
         subsMatchTitle = ''".*",".*",".*",".*",".*",".*",".*",".*"'';
         subsReplace = ''"Telegram","Gimp","GIMP","LibreOffice","Spotify","Desktop Workspace","Java - %w","Bolt Launcher"'';
       };
     };
   };
 
-  globalMenu = "org.kde.plasma.appmenu";
+  globalMenu = {
+    name = "org.kde.plasma.appmenu";
+    config.General.allScreens = false; # only show menus for apps on this screen
+  };
 
   appLauncher = {
     kickoff = {

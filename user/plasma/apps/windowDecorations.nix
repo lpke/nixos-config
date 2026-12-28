@@ -15,8 +15,8 @@
         };
       };
       apply = {
-        noborder = {
-          value = false;
+        decorationpolicy = {
+          value = "server";
           apply = "initially";
         };
       };
