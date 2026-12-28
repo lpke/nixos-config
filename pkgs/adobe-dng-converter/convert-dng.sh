@@ -140,7 +140,7 @@ install_converter() {
   fi
 
   log "Installing into Wine prefix: $wineprefix"
-  WINEPREFIX="$wineprefix" wine64 "$installer" || return 1
+  WINEPREFIX="$wineprefix" wine "$installer" || return 1
   WINEPREFIX="$wineprefix" wineserver -w || true
 
   find_converter >/dev/null
@@ -253,7 +253,7 @@ to_windows_path() {
   local prefix="$1"
   local path="$2"
 
-  WINEPREFIX="$prefix" WINEDEBUG="$wine_debug" wine64 winepath -w "$path"
+  WINEPREFIX="$prefix" WINEDEBUG="$wine_debug" wine winepath -w "$path"
 }
 
 run_adobe_converter() {
@@ -271,10 +271,10 @@ run_adobe_converter() {
   # shellcheck disable=SC2206
   local options=( $dng_options )
 
-  log "Adobe command: wine64 '$converter' ${options[*]} -d '$win_out_dir' -o '$out_name' '$win_input'"
+  log "Adobe command: wine '$converter' ${options[*]} -d '$win_out_dir' -o '$out_name' '$win_input'"
 
   (
-    WINEPREFIX="$prefix" WINEDEBUG="$wine_debug" wine64 "$converter" \
+    WINEPREFIX="$prefix" WINEDEBUG="$wine_debug" wine "$converter" \
       "${options[@]}" \
       -d "$win_out_dir" \
       -o "$out_name" \

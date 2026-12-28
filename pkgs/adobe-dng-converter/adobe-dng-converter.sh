@@ -125,7 +125,7 @@ install_converter() {
   fi
 
   printf 'Installing into Wine prefix: %s\n' "$wineprefix" >&2
-  WINEPREFIX="$wineprefix" wine64 "$installer"
+  WINEPREFIX="$wineprefix" wine "$installer"
   WINEPREFIX="$wineprefix" wineserver -w || true
 
   find_converter >/dev/null || {
@@ -162,7 +162,7 @@ launch_converter() {
 
   cd "$(dirname "$converter")"
 
-  WINEPREFIX="$prefix" wine64 "$converter" "$@"
+  WINEPREFIX="$prefix" wine "$converter" "$@"
 }
 
 launch_konsole_supervisor() {
