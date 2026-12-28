@@ -34,10 +34,7 @@ rustPlatform.buildRustPackage rec {
     hash = "sha256-HS5ipJXtBprFf8lZumYETdeT/hLsevr2pS2ohP3+uHY=";
   };
 
-  cargoHash = "sha256-CXpJbWp7PekMW7czN/sqFQfKc4Vwz6SNot4avIKFrlw=";
-
-  # kstring 2.0.4 requires Rust 1.96, one release newer than NixOS 26.05.
-  cargoPatches = [ ./kstring-rust-1.95.patch ];
+  cargoHash = "sha256-U5aCIu9WemyNXRN6R41mQHrOLsHAlXUKenbLe7s+VNE=";
 
   nativeBuildInputs = [
     clang
@@ -60,6 +57,9 @@ rustPlatform.buildRustPackage rec {
     vulkan-loader
     wayland
   ];
+
+  # Keep the bundled oniguruma and zstd. NixOS 26.11 otherwise forces system copies.
+  dontCargoUseSystemLibs = true;
 
   # Two upstream tests require a host icon theme and the optional Typst CLI.
   # The remaining test suite compiles the whole application a second time.
