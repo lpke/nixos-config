@@ -16,8 +16,8 @@ class DesktopRefreshEffect : public Effect
 public:
     DesktopRefreshEffect();
     void reconfigure(ReconfigureFlags flags) override;
-    bool paintScreen(const RenderTarget &target, const RenderViewport &viewport,
-                     int mask, const Region &region, LogicalOutput *screen) override;
+    [[nodiscard]] bool paintScreen(const RenderTarget &target, const RenderViewport &viewport,
+                                   int mask, const Region &region, LogicalOutput *screen) override;
     void postPaintScreen() override;
     bool isActive() const override;
     bool blocksDirectScanout() const override;

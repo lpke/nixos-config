@@ -24,11 +24,5 @@ if(BUILD_TESTING)
 
     add_executable(renderloop-test tests/renderloop-test.cpp)
     target_link_libraries(renderloop-test PRIVATE KWin::kwin)
-    # KWin 6.8 installs core/renderloop_p.h but not the utils/precisetimer.h it
-    # includes. Take that header from the matching KWin source.
-    set(KWIN_SOURCE_DIR "" CACHE PATH "Unpacked source of the installed KWin")
-    file(COPY ${KWIN_SOURCE_DIR}/src/utils/precisetimer.h ${KWIN_SOURCE_DIR}/src/utils/filedescriptor.h
-         DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/kwin-private/utils)
-    target_include_directories(renderloop-test PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/kwin-private)
     add_test(NAME renderloop-vrr-delay COMMAND renderloop-test)
 endif()
