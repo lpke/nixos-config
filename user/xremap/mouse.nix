@@ -39,6 +39,7 @@ in
           held = "SPACE";
           alone = [];
           alone_timeout_millis = 20;
+          interruptable = true; # let mouse movement send the held key at once
         };
         "BTN_SIDE" = "ESC"; # left back - esc
         "BTN_FORWARD" = "BTN_MIDDLE"; # right front - middle mouse
@@ -67,6 +68,7 @@ in
           held = "BTN_EXTRA";
           alone = [];
           alone_timeout_millis = 20;
+          interruptable = true; # let mouse movement send the held key at once
         };
         "BTN_SIDE" = "BTN_SIDE"; # left back - backward
         "KEY_F20" = []; # right back - disabled
