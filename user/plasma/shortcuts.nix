@@ -16,6 +16,11 @@ in lib.foldl' lib.recursiveUpdate {} [
       plasmashell.cycle-panels = []; # default: Meta+Alt+p
       "services/org.kde.screenreader.desktop".toggleScreenReader = []; # default: Meta+Alt+S
       kwin."Activate Window Demanding Attention" = [];
+      # Plasma 6.8 keeps a default key even when another action already uses it.
+      ksmserver."Lock Session" = []; # default: Meta+L
+      kwin."Show Desktop" = []; # default: Meta+D
+      kwin."Walk Through Windows (Reverse)" = []; # default: Meta+Shift+Tab, Alt+Shift+Tab
+      kwin.view_actual_size = []; # default: Meta+0
       plasmashell."activate task manager entry 1" = []; # default: Meta+<num>
       plasmashell."activate task manager entry 2" = [];
       plasmashell."activate task manager entry 3" = [];
@@ -99,6 +104,8 @@ in lib.foldl' lib.recursiveUpdate {} [
       "anomaly.hex"."dictation-F18" = "F18";
       # activities
       plasmashell."manage activities" = "Meta+Q";
+      plasmashell."next activity" = "Meta+Shift+A"; # Meta+A is full screen
+      plasmashell."previous activity" = "Meta+Shift+Q";
       # window misc
       kwin."Window Maximize" = "Meta+S"; # fake fullscreen. default: Meta+PgUp
       # alt-tabbing
@@ -144,7 +151,6 @@ in lib.foldl' lib.recursiveUpdate {} [
       kwin."Switch One Desktop to the Left" = "Meta+Ctrl+Left";
       kwin."Switch One Desktop to the Right" = "Meta+Ctrl+Right";
       # zooming
-      kwin.view_actual_size = "Meta+0";
       kwin.view_zoom_in = ["Meta++" "Meta+="];
       kwin.view_zoom_out = "Meta+-";
 
