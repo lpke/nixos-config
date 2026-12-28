@@ -54,6 +54,7 @@ in
       ./browser/webrtc-audio.nix
       ./help
       ./local-llm.nix
+      ./nvidia.nix
       ./tailscale.nix
       ./postman.nix
       ./custom-options.nix
@@ -65,8 +66,7 @@ in
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
-  # Use latest kernel.
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # Wheel driver. The kernel itself is chosen in nvidia.nix.
   boot.extraModulePackages = with config.boot.kernelPackages; [ new-lg4ff ];
   boot.kernelModules = [ "hid-logitech-new" ];
 
@@ -194,15 +194,6 @@ in
   # Enable the X11 windowing system.
   # You can disable this if you're only using the Wayland session.
   services.xserver.enable = true;
-
-  # Nvidia
-  services.xserver.videoDrivers = [ "nvidia" ];
-  hardware.nvidia = {
-    modesetting.enable = true;
-    nvidiaSettings = true;
-    open = false;
-  };
-  hardware.graphics.enable = true;
 
   # ZSA Moonlander Keyboard - Enable flashing
   hardware.keyboard.zsa.enable = true;
