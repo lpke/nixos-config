@@ -28,7 +28,7 @@ let
     hash = "sha256-8c5txnHvHEqth6DbnXRi6MqcC1+JlFYzeAPGujLQur4=";
   };
 
-  appimageContents = appimageTools.extractType2 {
+  appimageContents = appimageTools.extract {
     inherit pname version src;
 
     postExtract = ''
@@ -71,7 +71,7 @@ EOF
 in
 appimageTools.wrapAppImage {
   inherit pname version;
-  src = appimageContents;
+  contents = appimageContents;
 
   extraPkgs = pkgs: [
     appmenuGtkModule

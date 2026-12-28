@@ -14,7 +14,7 @@ let
     '';
   });
   assets = import ./runtime-assets.nix { inherit pkgs wine; };
-  showInstaller = pkgs.pkgsCross.mingwW64.stdenv.mkDerivation {
+  showInstaller = pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.mkDerivation {
     pname = "adobe-show-installer";
     version = "1";
     src = ./show-installer.c;

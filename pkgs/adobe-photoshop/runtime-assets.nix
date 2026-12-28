@@ -25,7 +25,7 @@ let
     url = "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.0.1/vkd3d-proton-3.0.1.tar.zst";
     sha256 = "3cf2315522af5e43605ef6d3c41dad91387040bf97199934f3f7ab76caaa2f0c";
   };
-  d3d12Shim = pkgs.pkgsCross.mingwW64.stdenv.mkDerivation {
+  d3d12Shim = pkgs.pkgsCross.mingw-msvcrt-x86_64.stdenv.mkDerivation {
     pname = "adobe-d3d12-shim";
     version = "0.2.2";
     src = wine.adobeSource + "/shims/d3d12";
