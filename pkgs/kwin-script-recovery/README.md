@@ -7,5 +7,5 @@ older scripts without closing applications or restarting the compositor.
 The current tiler is loaded explicitly before normal script discovery. The
 compositor inherited immutable Nix data paths at login; recovery also puts the
 current system data path first for later enables. Other enabled KWin scripts
-restart too. This uses KWin's internal exported factory and must be rechecked
-when updating KWin. An unavailable factory is rejected before changing state.
+restart too. KWin 6.8 owns the engine itself, so this needs `Workspace::resetScripting()`
+from `patches/kwin-reset-scripting.patch`. The plugin does not build or load without it.

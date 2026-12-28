@@ -1,46 +1,8 @@
---- a/src/pointer_input.cpp
-+++ b/src/pointer_input.cpp
-@@ -153,14 +153,21 @@
-         if (serial != waylandServer()->seat()->pointer()->focusedSerial()) {
-             return;
-         }
--        if (!surface->boundingRect().contains(point)) {
-+        const QPointF localPoint = point / surface->scaleOverride();
-+        if (!surface->boundingRect().contains(localPoint)) {
-             return;
-         }
--        Window *window = waylandServer()->findWindow(surface->mainSurface());
-+        SurfaceInterface *mainSurface = surface->mainSurface();
-+        Window *window = waylandServer()->findWindow(mainSurface);
-+        if (!window && surface->client() == waylandServer()->xWaylandConnection()) {
-+            window = workspace()->findWindow([mainSurface](const Window *candidate) {
-+                return candidate->surface() == mainSurface;
-+            });
-+        }
-         if (!window) {
-             return;
-         }
--        input()->pointer()->warp(window->mapFromLocal(surface->mapToMainSurface(point)));
-+        input()->pointer()->warp(window->mapFromLocal(surface->mapToMainSurface(localPoint)));
-     });
- }
- 
---- a/autotests/integration/CMakeLists.txt
-+++ b/autotests/integration/CMakeLists.txt
-@@ -123,6 +123,10 @@
- endif()
- integrationTest(NAME testWindowSelection SRCS window_selection_test.cpp)
- integrationTest(NAME testPointerConstraints SRCS pointer_constraints_test.cpp)
-+qt6_generate_wayland_protocol_client_sources(testPointerConstraints
-+    PRIVATE_CODE
-+    FILES ${WaylandProtocols_DATADIR}/staging/pointer-warp/pointer-warp-v1.xml
-+)
- integrationTest(NAME testKeyboardLayout SRCS keyboard_layout_test.cpp LIBS KF6::GlobalAccel XKB::XKB)
- integrationTest(NAME testKeymapCreationFailure SRCS keymap_creation_failure_test.cpp LIBS KF6::GlobalAccel)
- integrationTest(NAME testShowingDesktop SRCS showing_desktop_test.cpp)
+diff --git a/autotests/integration/pointer_constraints_test.cpp b/autotests/integration/pointer_constraints_test.cpp
+index 41c14aa..4561b2e 100644
 --- a/autotests/integration/pointer_constraints_test.cpp
 +++ b/autotests/integration/pointer_constraints_test.cpp
-@@ -12,17 +12,25 @@
+@@ -12,6 +12,9 @@
  #include "cursor.h"
  #include "keyboard_input.h"
  #include "pointer_input.h"
@@ -50,47 +12,50 @@
  #include "wayland/seat.h"
  #include "wayland/surface.h"
  #include "wayland_server.h"
- #include "window.h"
- #include "workspace.h"
-+#include "qwayland-pointer-warp-v1.h"
-+
-+#include <QScopeGuard>
-+#include <QMetaMethod>
- 
- #include <KWayland/Client/compositor.h>
- #include <KWayland/Client/keyboard.h>
- #include <KWayland/Client/pointer.h>
- #include <KWayland/Client/pointerconstraints.h>
- #include <KWayland/Client/region.h>
-+#include <KWayland/Client/registry.h>
- #include <KWayland/Client/seat.h>
+@@ -27,10 +30,17 @@
  #include <KWayland/Client/shm_pool.h>
  #include <KWayland/Client/surface.h>
-@@ -30,6 +38,10 @@
+ 
++#include <QMetaMethod>
++#include <QScopeGuard>
++
  #include <linux/input.h>
  
  #include <functional>
-+
+ 
 +#if KWIN_BUILD_X11
 +#include "x11window.h"
 +#endif
++
+ using namespace std::chrono_literals;
  
  using namespace KWin;
- 
-@@ -50,6 +62,11 @@
-     void testConfinedPointer();
-     void testLockedPointer();
+@@ -52,6 +62,13 @@ private Q_SLOTS:
      void testCloseWindowWithLockedPointer();
+     void testUnlockAndWarp();
+     void testUnlockWithoutCommit();
 +    void testProtocolPointerWarp_data();
 +    void testProtocolPointerWarp();
++    void testWarpAfterUnlockBehindPendingCommit_data();
++    void testWarpAfterUnlockBehindPendingCommit();
 +#if KWIN_BUILD_X11
 +    void testXwaylandPointerWarpDispatch();
 +#endif
  };
  
  void TestPointerConstraints::initTestCase()
-@@ -360,5 +377,124 @@
-     QCOMPARE(input()->pointer()->isConstrained(), false);
+@@ -83,7 +100,8 @@ void TestPointerConstraints::init()
+ {
+     QVERIFY(Test::setupWaylandConnection(Test::AdditionalWaylandInterface::Seat
+                                          | Test::AdditionalWaylandInterface::PointerConstraints
+-                                         | Test::AdditionalWaylandInterface::PointerWarp));
++                                         | Test::AdditionalWaylandInterface::PointerWarp
++                                         | Test::AdditionalWaylandInterface::FifoV1));
+     QVERIFY(Test::waitForWaylandPointer());
+ 
+     workspace()->setActiveOutput(QPoint(640, 512));
+@@ -439,5 +457,169 @@ void TestPointerConstraints::testUnlockWithoutCommit()
+     QVERIFY(!motion.wait(100ms));
  }
  
 +void TestPointerConstraints::testProtocolPointerWarp_data()
@@ -104,24 +69,6 @@
 +{
 +    QFETCH(qreal, scale);
 +
-+    KWayland::Client::Registry registry;
-+    registry.create(Test::waylandConnection());
-+    QSignalSpy interfaceAnnounced(&registry, &KWayland::Client::Registry::interfaceAnnounced);
-+    QSignalSpy allAnnounced(&registry, &KWayland::Client::Registry::interfacesAnnounced);
-+    registry.setup();
-+    QVERIFY(allAnnounced.wait());
-+    uint32_t warpName = 0;
-+    for (const auto &announcement : interfaceAnnounced) {
-+        if (announcement[0].toByteArray() == QByteArrayLiteral("wp_pointer_warp_v1")) {
-+            warpName = announcement[1].toUInt();
-+            break;
-+        }
-+    }
-+    QVERIFY(warpName);
-+    QtWayland::wp_pointer_warp_v1 warp(registry.registry(), warpName, 1);
-+    QVERIFY(warp.isInitialized());
-+    const auto destroyWarp = qScopeGuard([&]() { warp.destroy(); });
-+
 +    std::unique_ptr<KWayland::Client::Surface> surface(Test::createSurface());
 +    std::unique_ptr<Test::XdgToplevel> shellSurface(Test::createXdgToplevelSurface(surface.get()));
 +    std::unique_ptr<KWayland::Client::Pointer> pointer(Test::waylandSeat()->createPointer());
@@ -131,7 +78,7 @@
 +    serverSurface->client()->setScaleOverride(scale);
 +    surface->commit(KWayland::Client::Surface::CommitFlag::None);
 +    QVERIFY(Test::waylandSync());
-+    QCOMPARE(serverSurface->scaleOverride(), scale);
++    QCOMPARE(serverSurface->serverScale(), scale);
 +    input()->pointer()->warp(window->frameGeometry().center());
 +    QVERIFY(Test::waylandSync());
 +    QCOMPARE(waylandServer()->seat()->pointer()->focusedSurface(), serverSurface);
@@ -140,21 +87,83 @@
 +    // Send a real protocol request. At scale 1.25 the raw point is outside the
 +    // compositor bounds but inside the client surface after coordinate conversion.
 +    const QPointF point(90.5, 75.25);
-+    warp.warp_pointer(*surface, *pointer, wl_fixed_from_double(point.x()), wl_fixed_from_double(point.y()), serial);
++    Test::pointerWarp()->warp_pointer(*surface, *pointer, wl_fixed_from_double(point.x()), wl_fixed_from_double(point.y()), serial);
 +    QVERIFY(Test::waylandSync());
 +    QCOMPARE(Cursors::self()->mouse()->pos(), window->mapFromLocal(point / scale));
 +
 +    const QPointF before = Cursors::self()->mouse()->pos();
-+    warp.warp_pointer(*surface, *pointer, wl_fixed_from_int(10), wl_fixed_from_int(20), serial - 1);
++    Test::pointerWarp()->warp_pointer(*surface, *pointer, wl_fixed_from_int(10), wl_fixed_from_int(20), serial - 1);
 +    QVERIFY(Test::waylandSync());
 +    QCOMPARE(Cursors::self()->mouse()->pos(), before);
 +
-+    warp.warp_pointer(*surface, *pointer, wl_fixed_from_int(101), wl_fixed_from_int(20), serial);
++    Test::pointerWarp()->warp_pointer(*surface, *pointer, wl_fixed_from_int(101), wl_fixed_from_int(20), serial);
 +    QVERIFY(Test::waylandSync());
 +    QCOMPARE(Cursors::self()->mouse()->pos(), before);
-+    warp.warp_pointer(*surface, *pointer, wl_fixed_from_int(-1), wl_fixed_from_int(20), serial);
++    Test::pointerWarp()->warp_pointer(*surface, *pointer, wl_fixed_from_int(-1), wl_fixed_from_int(20), serial);
 +    QVERIFY(Test::waylandSync());
 +    QCOMPARE(Cursors::self()->mouse()->pos(), before);
++}
++
++void TestPointerConstraints::testWarpAfterUnlockBehindPendingCommit_data()
++{
++    QTest::addColumn<bool>("lockWhilePending");
++    QTest::newRow("locked before the pending commit") << false;
++    QTest::newRow("locked behind the pending commit") << true;
++}
++
++void TestPointerConstraints::testWarpAfterUnlockBehindPendingCommit()
++{
++    QFETCH(bool, lockWhilePending);
++
++    // A GPU-fenced commit can still be waiting when the client destroys its lock and warps the
++    // pointer. The warp and the motion after it must not wait for that commit, and the stale
++    // position hint must not move the pointer again once the commit is applied.
++    std::unique_ptr<KWayland::Client::Pointer> pointer(Test::waylandSeat()->createPointer());
++    QSignalSpy enter(pointer.get(), &KWayland::Client::Pointer::entered);
++
++    Test::XdgToplevelWindow window;
++    QVERIFY(window.show());
++    window.m_window->move(QPointF(0, 0));
++    input()->pointer()->warp(window.m_window->frameGeometry().center());
++    QVERIFY(enter.wait());
++
++    std::unique_ptr<KWayland::Client::LockedPointer> lockedPointer;
++    const auto lockPointer = [&]() {
++        lockedPointer.reset(Test::waylandPointerConstraints()->lockPointer(window.m_surface.get(), pointer.get(), nullptr, KWayland::Client::PointerConstraints::LifeTime::Persistent));
++    };
++    if (!lockWhilePending) {
++        lockPointer();
++        QSignalSpy lockedSpy(lockedPointer.get(), &KWayland::Client::LockedPointer::locked);
++        window.commit();
++        QVERIFY(lockedSpy.wait());
++    }
++
++    // Queue a commit that is not ready yet, followed by the hint commit.
++    SurfaceInterface *serverSurface = window.m_window->surface();
++    QtWayland::wp_fifo_v1 fifo(Test::fifoManager()->get_fifo(*window.m_surface));
++    const auto destroyFifo = qScopeGuard([&]() { fifo.destroy(); });
++    fifo.set_barrier();
++    window.commit();
++    fifo.wait_barrier();
++    window.commit();
++    if (lockWhilePending) {
++        lockPointer();
++    }
++    lockedPointer->setCursorPositionHint(QPointF(5, 5));
++    window.commit();
++    lockedPointer.reset();
++    Test::pointerWarp()->warp_pointer(*window.m_surface, *pointer, wl_fixed_from_int(30), wl_fixed_from_int(40), enter.last()[0].value<uint32_t>());
++    QVERIFY(Test::waylandSync());
++
++    QVERIFY(serverSurface->firstTransaction());
++    QCOMPARE(input()->pointer()->isConstrained(), false);
++    QCOMPARE(Cursors::self()->mouse()->pos(), window.m_window->mapFromLocal(QPointF(30, 40)));
++    Test::pointerMotionRelative(QPointF(3, 4), 1);
++    const QPointF moved = window.m_window->mapFromLocal(QPointF(33, 44));
++    QCOMPARE(Cursors::self()->mouse()->pos(), moved);
++
++    QTRY_VERIFY(!serverSurface->firstTransaction());
++    QCOMPARE(Cursors::self()->mouse()->pos(), moved);
 +}
 +
 +#if KWIN_BUILD_X11
@@ -175,7 +184,7 @@
 +    QMetaObject::invokeMethod(window, "setReadyForPainting");
 +    QVERIFY(Test::waitForWaylandSurface(window));
 +    SurfaceInterface *surface = window->surface();
-+    QTRY_VERIFY(surface->boundingRect().contains(QPointF(23.5, 41.25) / surface->scaleOverride()));
++    QTRY_VERIFY(surface->boundingRect().contains(QPointF(23.5, 41.25) / surface->serverScale()));
 +    QCOMPARE(surface->client(), waylandServer()->xWaylandConnection());
 +    QVERIFY(!waylandServer()->findWindow(surface));
 +    input()->pointer()->warp(window->bufferGeometry().center());
@@ -199,7 +208,7 @@
 +    };
 +    const QPointF point(23.5, 41.25);
 +    QVERIFY(dispatchWarp(point, serial));
-+    QCOMPARE(Cursors::self()->mouse()->pos(), window->mapFromLocal(point / surface->scaleOverride()));
++    QCOMPARE(Cursors::self()->mouse()->pos(), window->mapFromLocal(point / surface->serverScale()));
 +    const QPointF before = Cursors::self()->mouse()->pos();
 +    QVERIFY(dispatchWarp(QPointF(10, 20), serial - 1));
 +    QCOMPARE(Cursors::self()->mouse()->pos(), before);
@@ -212,5 +221,102 @@
 +}
 +#endif
 +
++
  WAYLANDTEST_MAIN(TestPointerConstraints)
  #include "pointer_constraints_test.moc"
+diff --git a/src/pointer_input.cpp b/src/pointer_input.cpp
+index 954d8f5..b2bf061 100644
+--- a/src/pointer_input.cpp
++++ b/src/pointer_input.cpp
+@@ -153,14 +153,24 @@ void PointerInputRedirection::init()
+         if (serial != waylandServer()->seat()->pointer()->focusedSerial()) {
+             return;
+         }
+-        if (!surface->boundingRect().contains(point)) {
++        const QPointF localPoint = point / surface->clientToCompositorScale() / surface->serverScale();
++        if (!surface->boundingRect().contains(localPoint)) {
+             return;
+         }
+-        Window *window = waylandServer()->findWindow(surface->mainSurface());
++        SurfaceInterface *mainSurface = surface->mainSurface();
++        Window *window = waylandServer()->findWindow(mainSurface);
++        if (!window && surface->client() == waylandServer()->xWaylandConnection()) {
++            window = workspace()->findWindow([mainSurface](const Window *candidate) {
++                return candidate->surface() == mainSurface;
++            });
++        }
+         if (!window) {
+             return;
+         }
+-        input()->pointer()->warp(window->mapFromLocal(surface->mapToMainSurface(point)));
++        // The client gave up its lock before asking for the warp. Don't make the warp, or
++        // the motion after it, wait until its GPU-fenced commits have been applied.
++        surface->releaseDestroyedPointerLock();
++        input()->pointer()->warp(window->mapFromLocal(surface->mapToMainSurface(localPoint)));
+     });
+ }
+ 
+diff --git a/src/wayland/pointerwarp_v1.cpp b/src/wayland/pointerwarp_v1.cpp
+index 70a55dd..1d340b0 100644
+--- a/src/wayland/pointerwarp_v1.cpp
++++ b/src/wayland/pointerwarp_v1.cpp
+@@ -31,7 +31,7 @@ void PointerWarpV1::wp_pointer_warp_v1_warp_pointer(Resource *resource, ::wl_res
+     // (normally) is not, we need to translate one to the other here.
+     const auto surf = SurfaceInterface::get(surface);
+     const auto surfPrivate = SurfaceInterfacePrivate::get(surf);
+-    surfPrivate->pending->pointerLockHint = QPointF(wl_fixed_to_double(x), wl_fixed_to_double(y));
++    surfPrivate->pending->pointerLockHint = QPointF(wl_fixed_to_double(x), wl_fixed_to_double(y)) / surf->clientToCompositorScale() / surf->serverScale();
+     surfPrivate->pending->committed |= SurfaceState::Field::PointerLockHint;
+ 
+     Q_EMIT warpRequested(surf, PointerInterface::get(pointer), QPointF(wl_fixed_to_double(x), wl_fixed_to_double(y)), serial);
+diff --git a/src/wayland/surface.cpp b/src/wayland/surface.cpp
+index 56524ba..944fe16 100644
+--- a/src/wayland/surface.cpp
++++ b/src/wayland/surface.cpp
+@@ -1356,6 +1356,30 @@ std::optional<QPointF> SurfaceInterface::lockedPointerHint() const
+     return d->current->pointerLockHint;
+ }
+ 
++void SurfaceInterface::releaseDestroyedPointerLock()
++{
++    if (d->lockedPointer) {
++        return;
++    }
++    // The position hint belongs to the released lock. Keeping it would move the
++    // pointer again when the waiting commits are applied.
++    const auto release = [](SurfaceState *state) {
++        state->pointerLockHint.reset();
++        state->pointerLockRegion.reset();
++        state->committed |= SurfaceState::Field::PointerLockHint | SurfaceState::Field::PointerLockRegion;
++    };
++    for (Transaction *transaction = d->firstTransaction; transaction; transaction = transaction->next(this)) {
++        transaction->amend(this, release);
++    }
++    release(d->current.get());
++    release(d->pending.get());
++    if (d->effectivePointerLock) {
++        d->effectivePointerLock.reset();
++        Q_EMIT pointerConfinementChangedWithoutCommit();
++        Q_EMIT lockedPointerRegionChanged();
++    }
++}
++
+ void SurfaceInterface::setPointerConfined(bool confined)
+ {
+     if (!confined && d->current->confinementLifetime == PointerConstraintLifetime::OneShot) {
+diff --git a/src/wayland/surface.h b/src/wayland/surface.h
+index 06518a4..2c7aa5a 100644
+--- a/src/wayland/surface.h
++++ b/src/wayland/surface.h
+@@ -395,6 +395,11 @@ public:
+     std::optional<RegionF> confinedPointerRegion() const;
+     std::optional<RegionF> lockedPointerRegion() const;
+     std::optional<QPointF> lockedPointerHint() const;
++    /**
++     * Releases a pointer lock whose object the client has already destroyed, even if the
++     * unlock is still waiting behind commits that have not been applied yet.
++     */
++    void releaseDestroyedPointerLock();
+     void setPointerConfined(bool confined);
+     void setPointerLocked(bool locked);
+ 

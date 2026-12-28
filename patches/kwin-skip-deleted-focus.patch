@@ -1,28 +1,28 @@
-diff --git a/autotests/integration/activation_test.cpp b/autotests/integration/activation_test.cpp
-index de138a6..b4399e3 100644
---- a/autotests/integration/activation_test.cpp
-+++ b/autotests/integration/activation_test.cpp
-@@ -20,6 +20,7 @@
+diff --git a/autotests/integration/activation/activation_test.cpp b/autotests/integration/activation/activation_test.cpp
+index 34688ae..ccc636b 100644
+--- a/autotests/integration/activation/activation_test.cpp
++++ b/autotests/integration/activation/activation_test.cpp
+@@ -21,6 +21,7 @@
  #include <KWayland/Client/seat.h>
  #include <KWayland/Client/surface.h>
  #include <linux/input.h>
 +#include <QScopeGuard>
-
+ 
  #if KWIN_BUILD_X11
  #include "x11window.h"
-@@ -42,6 +43,8 @@ private Q_SLOTS:
+@@ -41,6 +42,8 @@ private Q_SLOTS:
      void init();
      void cleanup();
-
+ 
 +    void testSwitchToWindowSkipsDeleted_data();
 +    void testSwitchToWindowSkipsDeleted();
      void testSwitchToWindowToLeft();
      void testSwitchToWindowToRight();
      void testSwitchToWindowAbove();
-@@ -100,6 +103,18 @@ void ActivationTest::cleanup()
+@@ -102,6 +105,18 @@ void ActivationTest::cleanup()
      stackScreensHorizontally();
  }
-
+ 
 +void ActivationTest::testSwitchToWindowSkipsDeleted_data()
 +{
 +    QTest::addColumn<int>("direction");
@@ -38,10 +38,10 @@ index de138a6..b4399e3 100644
  void ActivationTest::testSwitchToWindowToLeft()
  {
      // This test verifies that "Switch to Window to the Left" shortcut works.
-@@ -453,6 +468,52 @@ static X11Window *createX11Window(xcb_connection_t *connection, const Rect &geom
+@@ -455,6 +470,52 @@ static X11Window *createX11Window(xcb_connection_t *connection, const Rect &geom
  }
  #endif
-
+ 
 +void ActivationTest::testSwitchToWindowSkipsDeleted()
 +{
 +#if KWIN_BUILD_X11
@@ -91,11 +91,33 @@ index de138a6..b4399e3 100644
  void ActivationTest::testActiveFullscreen()
  {
  #if KWIN_BUILD_X11
+@@ -991,6 +1052,10 @@ void ActivationTest::testTrueStartupNotify()
+     // A startup notification will be announced when the activation token is generated and withdrawn
+     // when that activation token gets consumed.
+ 
++    if (!effects) {
++        QSKIP("Needs a render device");
++    }
++
+     QSignalSpy startupAddedSpy(effects, &EffectsHandler::startupAdded);
+     QSignalSpy startupRemovedSpy(effects, &EffectsHandler::startupRemoved);
+ 
+@@ -1066,6 +1131,10 @@ void ActivationTest::testStartupNotifyDifferentActivatedAppId()
+     // has been consumed and the startup feedback can be withdrawn. If that logic is botched, the
+     // startup feedback notification will get stuck.
+ 
++    if (!effects) {
++        QSKIP("Needs a render device");
++    }
++
+     QSignalSpy startupAddedSpy(effects, &EffectsHandler::startupAdded);
+     QSignalSpy startupRemovedSpy(effects, &EffectsHandler::startupRemoved);
+ 
 diff --git a/src/useractions.cpp b/src/useractions.cpp
-index 1c89c97..f2ca70e 100644
+index e1780a4..792d830 100644
 --- a/src/useractions.cpp
 +++ b/src/useractions.cpp
-@@ -1552,7 +1552,7 @@ bool Workspace::switchWindow(Window *window, Direction direction, QPoint curPos,
+@@ -1608,7 +1608,7 @@ bool Workspace::switchWindow(Window *window, Direction direction, QPoint curPos,
      QList<Window *> clist = stackingOrder();
      for (auto i = clist.rbegin(); i != clist.rend(); ++i) {
          auto other = *i;

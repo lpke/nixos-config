@@ -1,6 +1,5 @@
 #include "effect/effect.h"
-#include <QDBusConnection>
-#include <dlfcn.h>
+#include "workspace.h"
 #include <QTimer>
 #include <QFileInfo>
 
@@ -16,21 +15,14 @@ public:
             const QString mainScript = QFileInfo(QStringLiteral("/run/current-system/sw/share/kwin/scripts/krohnkite/contents/ui/main.qml")).canonicalFilePath();
             if (mainScript.isEmpty()) { pending = false; result = "installed Krohnkite not found"; return result; }
             QTimer::singleShot(0, const_cast<ScriptRecoveryEffect *>(this), [this, mainScript] {
-                auto *old = QDBusConnection::sessionBus().objectRegisteredAt("/Scripting");
-                // Scripting's header is not installed. Resolve its exported
-                // factory for the pinned KWin ABI before changing live state.
-                using Create = QObject *(*)(QObject *);
-                const auto create = reinterpret_cast<Create>(dlsym(RTLD_DEFAULT, "_ZN4KWin9Scripting6createEP7QObject"));
-                if (!create) { result = "unsupported KWin scripting ABI"; pending = false; return; }
-                if (!old) { result = "no scripting engine"; pending = false; return; }
-                QObject *owner = old->parent();
-                delete old;
                 // The existing compositor inherited immutable data paths at
                 // login. Prefer the current system for future script enables.
                 const QByteArray current = "/run/current-system/sw/share";
                 const QByteArray previous = qgetenv("XDG_DATA_DIRS");
                 qputenv("XDG_DATA_DIRS", current + ':' + previous);
-                auto *fresh = create(owner);
+                // Added by patches/kwin-reset-scripting.patch. KWin 6.8 owns the engine in a
+                // unique_ptr, so it can no longer be replaced from outside.
+                QObject *fresh = workspace()->resetScripting();
                 int identity = -1;
                 QMetaObject::invokeMethod(fresh, "loadDeclarativeScript", Qt::DirectConnection,
                     Q_RETURN_ARG(int, identity), Q_ARG(QString, mainScript), Q_ARG(QString, QStringLiteral("krohnkite")));

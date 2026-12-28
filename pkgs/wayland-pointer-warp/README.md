@@ -12,8 +12,13 @@ behavior. Pointer locks, confinement and existing fallback hints remain upstream
 
 The KWin patch makes the existing protocol handler resolve its actual Xwayland
 client's windows and convert surface scale before checking bounds and mapping the
-point. Existing focus, serial and lock checks remain in place. It does not include
-the broader pointer-constraint transaction backport.
+point. Existing focus, serial and lock checks remain in place.
+
+KWin 6.8 applies pointer constraints as part of surface transactions. An unlock
+behind a GPU-fenced commit therefore stays locked until the fence signals, and the
+old position hint is applied then. The patch ends a lock its client has already
+destroyed when that client warps the pointer (`releaseDestroyedPointerLock()`), so
+the warp is not refused and the stale hint cannot move the pointer afterwards.
 
 There are no application names, device identifiers, GPU completion waits, frame
 waits or sleeps. Xwayland's existing nonblocking cursor reveal timer remains
@@ -30,17 +35,17 @@ The same package also applies the independent deleted-window focus correction
 and runs the activation suite, documented in [directional focus](../../patches/krohnkite-focus.md).
 Xwayland end-to-end testing belongs in an isolated compositor. A compiled package
 or a private test plugin alone does not establish desktop correctness or latency.
-The exact packages passed isolated native acceptance and software timing review
-with Power Beta 4.7.3 and its 4.7.2 baseline. Astra xhigh approved that tested
-stack. This does not establish physical input-to-photon latency or the owner
-session's behavior before it loads the new packages.
-The focused KWin suite passes all 11 cases, including native protocol scaling and
-an actual X11-window dispatch regression.
+The KWin 6.6.5 packages passed isolated native acceptance and software timing review
+with Power Beta 4.7.3 and its 4.7.2 baseline. That review has not been repeated on
+KWin 6.8.4.
+The focused KWin suite passes all 15 cases, including native protocol scaling, a
+warp after an unlock behind a pending commit and an actual X11-window dispatch
+regression.
 
 Protocol reference: https://wayland.app/protocols/pointer-warp-v1
 Related upstream race: https://bugs.kde.org/show_bug.cgi?id=520910
 
-Native checks covered static GUI restoration under GPU load, post-visible motion,
+Native checks on KWin 6.6.5 covered static GUI restoration under GPU load, post-visible motion,
 fullscreen and fractional scale, rapid inventory gestures, static X11 confinement,
 hidden grabs, window destruction and actual XKB Mouse Keys. Timing used both mouse
 helpers at 30/60/160 FPS and VSync, with a varied-interval 160 FPS repeat. No game
