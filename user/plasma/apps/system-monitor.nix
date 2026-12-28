@@ -232,20 +232,20 @@ let
   ];
 
   gpuSummaryIds = [
-    "gpu/gpu1/usage"
-    "gpu/gpu1/temperature"
-    "gpu/gpu1/coreFrequency"
-    "gpu/gpu1/memoryFrequency"
-    "gpu/gpu1/usedVram"
-    "gpu/gpu1/power"
+    "gpu/gpu0/usage"
+    "gpu/gpu0/temperature"
+    "gpu/gpu0/coreFrequency"
+    "gpu/gpu0/memoryFrequency"
+    "gpu/gpu0/usedVram"
+    "gpu/gpu0/power"
   ];
 
   monitorGpuDetailIds = [
-    "gpu/gpu1/temperature"
-    "gpu/gpu1/coreFrequency"
-    "gpu/gpu1/memoryFrequency"
-    "gpu/gpu1/usedVram"
-    "gpu/gpu1/power"
+    "gpu/gpu0/temperature"
+    "gpu/gpu0/coreFrequency"
+    "gpu/gpu0/memoryFrequency"
+    "gpu/gpu0/usedVram"
+    "gpu/gpu0/power"
   ];
 
   memorySummaryIds = [
@@ -369,19 +369,19 @@ let
 
   coolingGraphIds = [
     "cpu/all/averageTemperature"
-    "gpu/gpu1/temperature"
+    "gpu/gpu0/temperature"
     krakenCoolantId
   ];
 
   coolingGraphColors = {
     "cpu/all/averageTemperature" = colors.blue;
-    "gpu/gpu1/temperature" = colors.green;
+    "gpu/gpu0/temperature" = colors.green;
     "${krakenCoolantId}" = colors.gray;
   };
 
   coolingGraphLabels = {
     "cpu/all/averageTemperature" = "CPU";
-    "gpu/gpu1/temperature" = "GPU";
+    "gpu/gpu0/temperature" = "GPU";
     "${krakenCoolantId}" = "Coolant";
   };
 
@@ -540,10 +540,10 @@ let
     (mkPieFace {
       name = "monitor-gpu-load";
       title = "GPU";
-      ids = [ "gpu/gpu1/usage" ];
-      sensorColors = { "gpu/gpu1/usage" = colors.green; };
+      ids = [ "gpu/gpu0/usage" ];
+      sensorColors = { "gpu/gpu0/usage" = colors.green; };
       sensorLabels = {
-        "gpu/gpu1/usage" = "Load";
+        "gpu/gpu0/usage" = "Load";
       };
     })
 
@@ -552,12 +552,12 @@ let
       title = "GPU";
       ids = gpuSummaryIds;
       sensorLabels = {
-        "gpu/gpu1/usage" = "Load";
-        "gpu/gpu1/temperature" = "Temp";
-        "gpu/gpu1/coreFrequency" = "Core clock";
-        "gpu/gpu1/memoryFrequency" = "Memory clock";
-        "gpu/gpu1/usedVram" = "VRAM used";
-        "gpu/gpu1/power" = "Power";
+        "gpu/gpu0/usage" = "Load";
+        "gpu/gpu0/temperature" = "Temp";
+        "gpu/gpu0/coreFrequency" = "Core clock";
+        "gpu/gpu0/memoryFrequency" = "Memory clock";
+        "gpu/gpu0/usedVram" = "VRAM used";
+        "gpu/gpu0/power" = "Power";
       };
     })
 
@@ -570,20 +570,20 @@ let
         title = "GPU Data";
       };
       sensorColors = {
-        "gpu/gpu1/coreFrequency" = colors.yellow;
-        "gpu/gpu1/memoryFrequency" = colors.yellow;
-        "gpu/gpu1/power" = colors.green;
-        "gpu/gpu1/temperature" = colors.red;
-        "gpu/gpu1/usage" = colors.green;
-        "gpu/gpu1/usedVram" = colors.purple;
+        "gpu/gpu0/coreFrequency" = colors.yellow;
+        "gpu/gpu0/memoryFrequency" = colors.yellow;
+        "gpu/gpu0/power" = colors.green;
+        "gpu/gpu0/temperature" = colors.red;
+        "gpu/gpu0/usage" = colors.green;
+        "gpu/gpu0/usedVram" = colors.purple;
       };
       sensorLabels = {
-        "gpu/gpu1/usage" = "Load";
-        "gpu/gpu1/temperature" = "Temp";
-        "gpu/gpu1/coreFrequency" = "Core clock";
-        "gpu/gpu1/memoryFrequency" = "Memory clock";
-        "gpu/gpu1/usedVram" = "VRAM used";
-        "gpu/gpu1/power" = "Power";
+        "gpu/gpu0/usage" = "Load";
+        "gpu/gpu0/temperature" = "Temp";
+        "gpu/gpu0/coreFrequency" = "Core clock";
+        "gpu/gpu0/memoryFrequency" = "Memory clock";
+        "gpu/gpu0/usedVram" = "VRAM used";
+        "gpu/gpu0/power" = "Power";
       };
     })
 
@@ -766,20 +766,20 @@ let
     (mkLineFace {
       name = "inspect-gpu-load-history";
       title = "GPU Load History";
-      ids = [ "gpu/gpu1/usage" ];
-      sensorColors = { "gpu/gpu1/usage" = colors.green; };
+      ids = [ "gpu/gpu0/usage" ];
+      sensorColors = { "gpu/gpu0/usage" = colors.green; };
       general = percentGeneral;
     })
 
     (mkLineFace {
       name = "inspect-gpu-temperature";
       title = "GPU Temperature";
-      ids = [ "gpu/gpu1/temperature" ];
+      ids = [ "gpu/gpu0/temperature" ];
       sensorColors = {
-        "gpu/gpu1/temperature" = colors.orange;
+        "gpu/gpu0/temperature" = colors.orange;
       };
       sensorLabels = {
-        "gpu/gpu1/temperature" = "Temperature";
+        "gpu/gpu0/temperature" = "Temperature";
       };
       general = temperatureGeneral;
     })
@@ -788,16 +788,16 @@ let
       name = "inspect-gpu-frequency";
       title = "GPU Frequencies";
       ids = [
-        "gpu/gpu1/coreFrequency"
-        "gpu/gpu1/memoryFrequency"
+        "gpu/gpu0/coreFrequency"
+        "gpu/gpu0/memoryFrequency"
       ];
       sensorColors = {
-        "gpu/gpu1/coreFrequency" = colors.blue;
-        "gpu/gpu1/memoryFrequency" = colors.purple;
+        "gpu/gpu0/coreFrequency" = colors.blue;
+        "gpu/gpu0/memoryFrequency" = colors.purple;
       };
       sensorLabels = {
-        "gpu/gpu1/coreFrequency" = "Core";
-        "gpu/gpu1/memoryFrequency" = "Memory";
+        "gpu/gpu0/coreFrequency" = "Core";
+        "gpu/gpu0/memoryFrequency" = "Memory";
       };
       general = gpuFrequencyGeneral;
     })
@@ -805,19 +805,19 @@ let
     (mkLineFace {
       name = "inspect-gpu-vram";
       title = "GPU VRAM";
-      ids = [ "gpu/gpu1/usedVram" ];
-      low = [ "gpu/gpu1/totalVram" ];
-      sensorColors = { "gpu/gpu1/usedVram" = colors.purple; };
-      sensorLabels = { "gpu/gpu1/usedVram" = "Used"; };
+      ids = [ "gpu/gpu0/usedVram" ];
+      low = [ "gpu/gpu0/totalVram" ];
+      sensorColors = { "gpu/gpu0/usedVram" = colors.purple; };
+      sensorLabels = { "gpu/gpu0/usedVram" = "Used"; };
       general = autoGeneral;
     })
 
     (mkLineFace {
       name = "inspect-gpu-power";
       title = "GPU Power";
-      ids = [ "gpu/gpu1/power" ];
-      sensorColors = { "gpu/gpu1/power" = colors.yellow; };
-      sensorLabels = { "gpu/gpu1/power" = "Power"; };
+      ids = [ "gpu/gpu0/power" ];
+      sensorColors = { "gpu/gpu0/power" = colors.yellow; };
+      sensorLabels = { "gpu/gpu0/power" = "Power"; };
       general = powerGeneral;
     })
 
