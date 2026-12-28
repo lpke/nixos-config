@@ -21,19 +21,8 @@ let
   displayBrightnessToggle = pkgs.callPackage ../pkgs/display-brightness-toggle {};
   monitorControl = pkgs.callPackage ../pkgs/monitor-control {};
   tesseractOcr = pkgs.tesseract.override { enableLanguages = [ "eng" ]; };
-  krohnkitePatched = pkgs.kdePackages.krohnkite.overrideAttrs (oldAttrs: {
-    patches = (oldAttrs.patches or []) ++ [
-      ../patches/krohnkite-unmaximize-before-tiling.patch
-      ../patches/krohnkite-stable-timer-parent.patch
-      ../patches/krohnkite-ignore-stale-driver.patch
-      ../patches/krohnkite-guard-stale-shortcuts.patch
-      ../patches/krohnkite-layout-directional-focus.patch
-      ../patches/krohnkite-t3-quake.patch
-      ../patches/krohnkite-live-reload.patch
-      ../patches/krohnkite-stop-cleanup.patch
-    ];
-  });
-  krohnkiteControl = pkgs.callPackage ../pkgs/krohnkite-control { krohnkite = krohnkitePatched; };
+  krohnkite = pkgs.callPackage ../pkgs/krohnkite {};
+  krohnkiteControl = pkgs.callPackage ../pkgs/krohnkite-control { inherit krohnkite; };
 in
   {
   imports =
@@ -579,7 +568,7 @@ in
     kdePackages.kfind
     kdePackages.filelight
     kdePackages.accessibility-inspector
-    krohnkitePatched # tiling window manager
+    krohnkite # tiling window manager
     krohnkiteControl # state-preserving settings reload and explicit script replacement
     desktopRefresh # steady desktop refresh while Adaptive Sync stays enabled
     scriptRecovery # clear orphaned script callbacks without closing applications
