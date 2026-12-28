@@ -104,11 +104,12 @@ void DesktopRefreshEffect::requestFrame()
     }
 }
 
-void DesktopRefreshEffect::paintScreen(const RenderTarget &target, const RenderViewport &viewport,
+bool DesktopRefreshEffect::paintScreen(const RenderTarget &target, const RenderViewport &viewport,
                                      int mask, const Region &region, LogicalOutput *screen)
 {
-    effects->paintScreen(target, viewport, mask, region, screen);
+    const bool painted = effects->paintScreen(target, viewport, mask, region, screen);
     m_paintedTarget = m_paintedTarget || (screen == m_target);
+    return painted;
 }
 
 void DesktopRefreshEffect::postPaintScreen()

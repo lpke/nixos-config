@@ -16,7 +16,7 @@ class DesktopRefreshEffect : public Effect
 public:
     DesktopRefreshEffect();
     void reconfigure(ReconfigureFlags flags) override;
-    void paintScreen(const RenderTarget &target, const RenderViewport &viewport,
+    bool paintScreen(const RenderTarget &target, const RenderViewport &viewport,
                      int mask, const Region &region, LogicalOutput *screen) override;
     void postPaintScreen() override;
     bool isActive() const override;

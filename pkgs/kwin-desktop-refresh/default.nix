@@ -1,4 +1,4 @@
-{ lib, stdenv, cmake, pkg-config, kdePackages, libdrm, libepoxy, wayland }:
+{ lib, stdenv, srcOnly, cmake, pkg-config, kdePackages, libdrm, libepoxy, wayland }:
 
 stdenv.mkDerivation {
   pname = "kwin-desktop-refresh";
@@ -15,6 +15,8 @@ stdenv.mkDerivation {
     kdePackages.kwindowsystem
     libdrm libepoxy wayland
   ];
+  # renderloop-test needs a private header KWin 6.8 does not install.
+  cmakeFlags = [ "-DKWIN_SOURCE_DIR=${srcOnly kdePackages.kwin}" ];
   dontWrapQtApps = true;
   doCheck = true;
 
