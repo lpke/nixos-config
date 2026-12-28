@@ -229,6 +229,13 @@ in
   # Enable the KDE Plasma Desktop Environment.
   services.displayManager.sddm.enable = true;
   services.desktopManager.plasma6.enable = true;
+  # 26.11 turns these on along with Plasma.
+  programs.kde-pim = {
+    kmail = false;
+    kontact = false;
+    merkuro = false;
+  };
+  services.colord.enable = false;
 
   # Hide Hibernate from Plasma's launcher/session menus.
   systemd.sleep.settings.Sleep.AllowHibernation = "no";
@@ -603,8 +610,8 @@ in
     liquidctl # fan control for supported devices
     pciutils # provides commands: lspci, setpci
     usbutils # provides command: lsusb
-    lua
-    luarocks # lua package manager
+    lua5_2
+    lua52Packages.luarocks # lua package manager
     gcc # GNU C/C++ Compiler
     python313
     nodejs_24
