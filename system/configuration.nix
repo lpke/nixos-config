@@ -246,6 +246,7 @@ in
   # Enable sound with pipewire.
   services.pulseaudio.enable = false;
   security.rtkit.enable = true;
+  security.polkit.enablePkexecWrapper = true; # off by default since 26.11
   services.pipewire = {
     enable = true;
     alsa.enable = true;
