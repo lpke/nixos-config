@@ -1,6 +1,6 @@
 """Real layer-shell/QML acceptance on an owned private bus and headless KWin.
 
-Uses QPainter because the host's render device cannot initialize isolated EGL.
+Uses Mesa's software OpenGL. KWin 6.8 has no QPainter backend and needs /dev/udmabuf.
 PNG artifacts are QQuickWindow.grabWindow() of the actual production QML, mapped
 on the private compositor. They are not full-compositor screenshots.
 """
@@ -69,7 +69,9 @@ def main():
             env.pop(key, None)
         env.update(XDG_RUNTIME_DIR=str(runtime), XDG_CONFIG_HOME=str(root / "config"),
                    XDG_CACHE_HOME=str(root / "cache"), XDG_DATA_HOME=str(root / "data"),
-                   QT_QPA_PLATFORM="offscreen", KWIN_COMPOSE="Q", QT_FORCE_STDERR_LOGGING="1",
+                   QT_QPA_PLATFORM="offscreen", KWIN_COMPOSE="O2", QT_FORCE_STDERR_LOGGING="1",
+                   LIBGL_ALWAYS_SOFTWARE="1", __EGL_VENDOR_LIBRARY_FILENAMES=
+                   "/run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json",
                    QT_QUICK_BACKEND="software", QML_IMPORT_PATH=args.layer_import)
         bus_config = root / "dbus.conf"
         bus_config.write_text('<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen>'
@@ -122,7 +124,8 @@ def main():
 
             names = [item["name"] for item in layout()["outputs"]]
             first, second = names
-            configure(f"output.{first}.position.-800,-200", f"output.{second}.position.480,120",
+            # KWin refuses negative positions for enabled outputs.
+            configure(f"output.{first}.position.0,200", f"output.{second}.position.1280,0",
                       f"output.{second}.scale.1.5")
             actual_layout = layout()
             (args.artifacts / "layout.json").write_text(json.dumps(actual_layout, indent=2))
@@ -317,7 +320,7 @@ def main():
                                  "Quit cleanup/reopen/persistence",
                                  "disabled target never retargets"],
                       "negative_origin": "KWin normalizes enabled output origins; a production QML surface was also mapped with a negative initial Qt position and explicit native output binding",
-                      "capture": "QQuickWindow.grabWindow of production QML on private headless QPainter KWin; not full-compositor screenshots"}
+                      "capture": "QQuickWindow.grabWindow of production QML on private headless KWin; not full-compositor screenshots"}
             (args.artifacts / "report.json").write_text(json.dumps(report, indent=2))
             print(json.dumps(report, indent=2))
         finally:

@@ -260,6 +260,11 @@ def check_focus_lifecycle(root, processes):
         floating_after_reload()
         bus('/Effects', 'org.kde.kwin.Effects', 'unloadEffect', 's', 'scriptrecovery')
         print('RECOVERY_CHECK PASS script engine resets without closing apps or compositor')
+        # The installed command drives the same plugin and must be repeatable.
+        for _ in range(3):
+            control('recover')
+            floating_after_reload()
+        print('RECOVERY_CHECK PASS krohnkite recover restores tiling three times in a row')
     if os.environ.get('KROHNKITE_SERVICE_CHECK'):
         subprocess.run([sys.executable, str(Path(__file__).parent.parent / 'pkgs/krohnkite-control/session_check.py'),
                         str(root), cli], check=True)
@@ -404,7 +409,7 @@ def main():
             "XDG_CACHE_HOME": str(root / "cache"), "XDG_RUNTIME_DIR": str(root / "runtime"),
             "XDG_STATE_HOME": str(root / "state"), "XDG_CONFIG_DIRS": str(root / "config-dirs"),
             "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={root / 'no-system-bus'}",
-            "LIBGL_ALWAYS_SOFTWARE": "1", "LP_NUM_THREADS": "2", "QT_QUICK_BACKEND": "software", "KWIN_COMPOSE": "Q",
+            "LIBGL_ALWAYS_SOFTWARE": "1", "LP_NUM_THREADS": "2", "QT_QUICK_BACKEND": "software", "KWIN_COMPOSE": "O2",
             "QT_FORCE_STDERR_LOGGING": "1", "QT_LOGGING_TO_CONSOLE": "1",
             "QT_LOGGING_RULES": "kwin_scripting.debug=true;js.debug=true",
             "KROHNKITE_TEST_PACKAGE": str(args.package),

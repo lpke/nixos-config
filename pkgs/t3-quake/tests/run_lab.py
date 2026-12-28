@@ -14,7 +14,6 @@ def main():
     parser.add_argument('--app-dir', type=Path, required=True)
     parser.add_argument('--fhs-root', type=Path)
     parser.add_argument('--python')
-    parser.add_argument('--desktop', choices=('wayland', 'x11'), default='wayland')
     parser.add_argument('--package', help='Built t3-quake package, for packaging acceptance')
     parser.add_argument('--tiler', help='Built patched Krohnkite package')
     args = parser.parse_args()
@@ -27,11 +26,10 @@ def main():
       p = f.nixosConfigurations.lpnix.pkgs;
     in { python = "${p.python3.withPackages (ps: [ ps.pyqt6 ])}/bin/python";
          mesa = toString p.mesa;
-         qml = "${p.kdePackages.plasma5support}/lib/qt-6/qml";
-         kwinX11 = "${p.kdePackages.kwin-x11}/bin/kwin_x11"; }'''
+         qml = "${p.kdePackages.plasma5support}/lib/qt-6/qml"; }'''
     deps = json.loads(subprocess.check_output(['nix', 'eval', '--impure', '--json', '--expr', expression],
         env=os.environ | {'T3_QUAKE_TEST_FLAKE': str(repo)}, text=True, timeout=60))
-    deps.update(package=args.package, tiler=args.tiler, desktop=args.desktop)
+    deps.update(package=args.package, tiler=args.tiler)
     (root/'dependencies.json').write_text(json.dumps(deps))
     fhs_root = args.fhs_root
     if fhs_root is None:
@@ -41,6 +39,8 @@ def main():
            '--ro-bind', '/nix', '/nix', '--ro-bind', '/etc', '/etc',
            '--ro-bind', '/run/current-system', '/run/current-system',
            '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp',
+           # KWin 6.8 has no QPainter backend. Its software OpenGL needs this buffer device.
+           '--dev-bind', '/dev/udmabuf', '/dev/udmabuf',
            '--bind', str(root), '/lab', '--bind', str(root / 'home'), '/home/luke',
            '--ro-bind', str(repo), '/src', '--ro-bind', str(args.app_dir.resolve()), '/app',
            '--chdir', '/lab']

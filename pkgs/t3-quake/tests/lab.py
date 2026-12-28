@@ -23,9 +23,9 @@ def wait_for(predicate, timeout=20):
 
 
 def main():
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    # A limit of 1 byte skips the host's crash handler. A limit of 0 still notifies it.
+    resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
     deps = json.loads((ROOT/'dependencies.json').read_text())
-    x11 = deps['desktop'] == 'x11'
     package = Path(deps['package']) if deps['package'] else None
     env = dict(os.environ)
     for name in ('runtime', 'config', 'data', 'cache', 'state', 'home', 'tmp'):
@@ -35,22 +35,20 @@ def main():
     env.update(HOME='/home/luke', XDG_RUNTIME_DIR='/lab/runtime', XDG_CONFIG_HOME='/lab/config',
                XDG_DATA_HOME='/lab/data', XDG_CACHE_HOME='/lab/cache', XDG_STATE_HOME='/lab/state',
                DBUS_SYSTEM_BUS_ADDRESS='unix:path=/no-system-bus', QT_QPA_PLATFORM='offscreen',
-               KWIN_COMPOSE='Q', QT_QUICK_BACKEND='software', LIBGL_ALWAYS_SOFTWARE='1',
+               KWIN_COMPOSE='O2', QT_QUICK_BACKEND='software', LIBGL_ALWAYS_SOFTWARE='1',
+               LIBGL_DRIVERS_PATH=deps['mesa']+'/lib/dri', GBM_BACKENDS_PATH=deps['mesa']+'/lib/gbm',
+               __EGL_VENDOR_LIBRARY_FILENAMES=deps['mesa']+'/share/glvnd/egl_vendor.d/50_mesa.json',
                QT_FORCE_STDERR_LOGGING='1', QT_LOGGING_TO_CONSOLE='1',
                QML_IMPORT_PATH='/run/current-system/sw/lib/qt-6/qml:' + deps['qml'],
                XDG_DATA_DIRS='/run/current-system/sw/share',
                KWIN_SCREENSHOT_NO_PERMISSION_CHECKS='1',
-               KWIN_EFFECTS_FORCE_ANIMATIONS='1' if x11 else '0',
-               XDG_SESSION_TYPE='x11' if x11 else 'wayland', XDG_CURRENT_DESKTOP='KDE',
+               KWIN_EFFECTS_FORCE_ANIMATIONS='1',
+               XDG_SESSION_TYPE='wayland', XDG_CURRENT_DESKTOP='KDE',
                QT_LOGGING_RULES='kwin_scripting.debug=true;js.debug=true;kwin_core.debug=true;kwin_scene_opengl.debug=true',
                T3CODE_HOME='/lab/t3-home', TMPDIR='/lab/tmp')
     env['KDE_DEBUG'] = '1'
     env['PYTHONDONTWRITEBYTECODE'] = '1'
     env['PYTHONPATH'] = str(package/'lib/t3-quake') if package else '/src/pkgs/t3-quake'
-    if x11:
-        env.update(KWIN_COMPOSE='O2', EGL_PLATFORM='x11', GALLIUM_DRIVER='llvmpipe',
-            LD_LIBRARY_PATH=deps['mesa']+'/lib', LIBGL_DRIVERS_PATH=deps['mesa']+'/lib/dri',
-            __EGL_VENDOR_LIBRARY_FILENAMES=deps['mesa']+'/share/glvnd/egl_vendor.d/50_mesa.json')
     data = ROOT / 'data/kwin/scripts'
     data.mkdir(parents=True, exist_ok=True)
     shutil.copytree(package/'share/kwin/scripts/t3-quake' if package else '/src/pkgs/t3-quake/kwin',
@@ -74,9 +72,6 @@ def main():
     (ROOT / 'config/kwinrc').write_text('[Plugins]\nkrohnkiteEnabled=true\nt3-quakeEnabled=true\nt3-quake-slideEnabled=true\n'
         '[Script-krohnkite]\nthreeColumnLayoutOrder=1\ncolumnsLayoutOrder=2\ntileLayoutOrder=3\n'
         'monocleLayoutOrder=4\nfloatingLayoutOrder=5\nnotificationDuration=0\n')
-    if x11:
-        shutil.copytree(ROOT/'data/kwin', ROOT/'data/kwin-x11', dirs_exist_ok=True)
-        shutil.copy(ROOT/'config/kwinrc', ROOT/'config/kwin-x11rc')
     config = ROOT / 'bus.conf'
     config.write_text('<busconfig><type>session</type><listen>unix:path=/lab/runtime/bus</listen>'
                       '<auth>EXTERNAL</auth><policy context="default"><allow send_destination="*"/>'
@@ -92,32 +87,22 @@ def main():
         start(['dbus-daemon', '--nofork', '--config-file=' + str(config)], 'bus')
         wait_for(lambda: (ROOT / 'runtime/bus').exists())
         env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=/lab/runtime/bus'
-        if x11:
-            start(['Xvfb', ':99', '-screen', '0', '3200x1000x24', '-nolisten', 'tcp', '-ac'], 'xvfb')
-            wait_for(lambda: Path('/tmp/.X11-unix/X99').exists())
-            env['DISPLAY'] = ':99'
-        if x11:
-            env.update(QT_QPA_PLATFORM='xcb', KWIN_OPENGL_INTERFACE='glx', EGL_PLATFORM='x11',
-                __GLX_VENDOR_LIBRARY_NAME='mesa')
-            start([deps['kwinX11'], '--replace'], 'kwin')
-            time.sleep(2)
-        else:
-            start(['kwin_wayland', '--virtual', '--width', '1600', '--height', '1000', '--output-count', '2',
-                   '--socket', 'quake-test', '--no-lockscreen', '--no-kactivities', '--no-global-shortcuts'], 'kwin')
-            wait_for(lambda: (ROOT / 'runtime/quake-test').exists())
-            env.update(WAYLAND_DISPLAY='quake-test', QT_QPA_PLATFORM='wayland')
-            wait_for(lambda: subprocess.run(['qdbus', 'org.kde.KWin', '/KWin', 'supportInformation'],
-                env=env, capture_output=True, timeout=3).returncode == 0)
-            subprocess.run(['kscreen-doctor', 'output.Virtual-1.position.0,1000',
-                'output.Virtual-1.scale.1.25'], env=env, check=True, capture_output=True, timeout=5)
-        controller_command = [str(package/'bin/t3-quake-daemon')] if package and not x11 else [sys.executable, '-m', 't3_quake.daemon']
+        start(['kwin_wayland', '--virtual', '--width', '1600', '--height', '1000', '--output-count', '2',
+               '--socket', 'quake-test', '--no-lockscreen', '--no-kactivities'], 'kwin')
+        wait_for(lambda: (ROOT / 'runtime/quake-test').exists())
+        env.update(WAYLAND_DISPLAY='quake-test', QT_QPA_PLATFORM='wayland')
+        wait_for(lambda: subprocess.run(['qdbus', 'org.kde.KWin', '/KWin', 'supportInformation'],
+            env=env, capture_output=True, timeout=3).returncode == 0)
+        subprocess.run(['kscreen-doctor', 'output.Virtual-1.position.0,1000',
+            'output.Virtual-1.scale.1.25'], env=env, check=True, capture_output=True, timeout=5)
+        controller_command = [str(package/'bin/t3-quake-daemon')] if package else [sys.executable, '-m', 't3_quake.daemon']
         controller_process = start(controller_command, 'controller')
         (ROOT/'controller.pid').write_text(str(controller_process.pid))
         start([sys.executable, '/src/pkgs/t3-quake/tests/peer.py'], 'peer')
         # The host profile, display sockets, processes, network, and GPU devices
         # do not exist in this namespace. Use the extracted app read-only.
         start(['/app/t3code', '--no-sandbox', '--disable-gpu', '--password-store=basic',
-               '--disable-dev-shm-usage', '--ozone-platform=' + ('x11' if x11 else 'wayland')], 't3',
+               '--disable-dev-shm-usage', '--ozone-platform=wayland'], 't3',
               env=env | {'LD_LIBRARY_PATH': '/usr/lib:/usr/lib64:/app'})
         script = ROOT / 'inspect.js'
         script.write_text('print("LAB_WINDOWS", JSON.stringify(workspace.stackingOrder.map(w => '
@@ -173,9 +158,8 @@ def main():
         support = subprocess.run(['qdbus', 'org.kde.KWin', '/KWin', 'supportInformation'],
                                  env=env, capture_output=True, text=True)
         (ROOT/'support.txt').write_text(support.stdout + support.stderr)
-        if not x11:
-            layout = subprocess.run(['kscreen-doctor', '--json'], env=env, capture_output=True, text=True, timeout=5)
-            (ROOT/'layout.json').write_text(layout.stdout)
+        layout = subprocess.run(['kscreen-doctor', '--json'], env=env, capture_output=True, text=True, timeout=5)
+        (ROOT/'layout.json').write_text(layout.stdout)
         # Wait for T3's initial renderer and for Krohnkite's first placement.
         wait_for(lambda: 'backend ready' in (ROOT/'t3.log').read_text(), 20)
         time.sleep(.6)
@@ -184,36 +168,16 @@ def main():
         (ROOT/'readiness.json').write_text(json.dumps(evaluate('',
             '({t:t.readyForPainting,a:a.readyForPainting,hidden:t.hidden,buffer:t.bufferGeometry})')))
         (ROOT/'normal.json').write_text(json.dumps(original, indent=2))
-        def screenshot(name):
-            if x11:
-                code = ('from PyQt6.QtGui import QGuiApplication;'
-                    'app=QGuiApplication([]);'
-                    'app.primaryScreen().grabWindow(0).save(' + repr('/lab/'+name+'.png') + ')')
-                subprocess.run([sys.executable, '-c', code], env=env | {'QT_QPA_PLATFORM': 'xcb'}, check=True)
-                assert (ROOT/(name+'.png')).exists()
-                return
-            # Native Wayland runs check compositor state. The installed KWin's
-            # QPainter backend does not supply working framebuffer captures.
-            return
-        if not x11:
-            subprocess.run(['kscreen-doctor', '--dpms', 'on'], env=env, capture_output=True, timeout=5)
+        subprocess.run(['kscreen-doctor', '--dpms', 'on'], env=env, capture_output=True, timeout=5)
         time.sleep(1)
-        screenshot('normal')
-        if x11:
-            recorder = start([sys.executable, '/src/pkgs/t3-quake/tests/record.py'], 'record',
-                             env=env | {'QT_QPA_PLATFORM': 'xcb'})
-            wait_for(lambda: (ROOT/'frames/000.png').exists(), 5)
         bridge('toggle')
         wait_for(lambda: bridge().get('mode') == 'quake', 10)
         print('PASS: quake mode', flush=True)
-        if x11:
-            recorder.wait(timeout=8)
         borrowed = snapshot()
         (ROOT/'quake.json').write_text(json.dumps(borrowed, indent=2))
         assert borrowed['p'] == original['t'], (original, borrowed)
         assert borrowed['a'] == original['a'], (original, borrowed)
         assert borrowed['active'].lower() == 'com.t3tools.t3code', borrowed
-        screenshot('quake')
         # Keyboard or pointer focus on the placeholder must recall T3.
         evaluate('workspace.activeWindow = p;')
         wait_for(lambda: bridge().get('mode') == 'normal', 10)
@@ -231,16 +195,15 @@ def main():
         assert returned['active'] == 'quake-test-peer', returned
         assert returned['desktop'] == original['desktop'] and returned['t'] == original['t'], returned
         print('PASS: returned to normal mode', flush=True)
-        if not x11:
-            evaluate('workspace.sendClientToScreen(a, workspace.screens[1]); workspace.activeWindow = a;')
-            time.sleep(.3)
-            bridge('toggle')
-            wait_for(lambda: bridge().get('mode') == 'quake', 10)
-            assert evaluate('', 't.output === a.output'), 'Quake used the wrong monitor'
-            assert evaluate('', 't.frameGeometry.y >= 1000'), 'Quake did not use the stacked output'
-            bridge('restore')
-            wait_for(lambda: bridge().get('mode') == 'normal', 10)
-            print('PASS: focused monitor on mixed-scale stacked outputs', flush=True)
+        evaluate('workspace.sendClientToScreen(a, workspace.screens[1]); workspace.activeWindow = a;')
+        time.sleep(.3)
+        bridge('toggle')
+        wait_for(lambda: bridge().get('mode') == 'quake', 10)
+        assert evaluate('', 't.output === a.output'), 'Quake used the wrong monitor'
+        assert evaluate('', 't.frameGeometry.y >= 1000'), 'Quake did not use the stacked output'
+        bridge('restore')
+        wait_for(lambda: bridge().get('mode') == 'normal', 10)
+        print('PASS: focused monitor on mixed-scale stacked outputs', flush=True)
         # The home slot can live on another desktop. Dismissing must not follow it.
         evaluate('workspace.createDesktop(workspace.desktops.length, "Away");'
                  'a.desktops = [workspace.desktops[workspace.desktops.length-1]];'
@@ -260,14 +223,12 @@ def main():
         bridge('toggle')
         wait_for(lambda: bridge().get('mode') == 'quake', 10)
         assert evaluate('', 'a.fullScreen'), 'Fullscreen app lost fullscreen state'
-        screenshot('fullscreen-quake')
         bridge('toggle')
         wait_for(lambda: bridge().get('mode') == 'normal', 10)
         assert snapshot()['active'] == 'quake-test-peer'
         print('PASS: fullscreen focus restored', flush=True)
         # Use the real Plasma notification renderer in the private display.
         start(['/run/current-system/sw/libexec/kactivitymanagerd'], 'activities')
-        start(['/run/current-system/sw/libexec/kglobalacceld'], 'globalaccel')
         start(['plasmashell', '--no-respawn'], 'plasma')
         def notifications_ready():
             query = subprocess.run(['qdbus', 'org.freedesktop.Notifications',
@@ -281,18 +242,11 @@ def main():
         start(['dbus-monitor', "interface='org.freedesktop.Notifications'"], 'notifications')
         bridge('toggle')
         wait_for(lambda: bridge().get('mode') == 'quake', 10)
-        if x11:
-            controller_process.kill()
-        else:
-            os.kill(controller_process.pid, signal.SIGSTOP)
+        os.kill(controller_process.pid, signal.SIGSTOP)
         wait_for(lambda: evaluate('', 't.opacity === 1 && !t.keepAbove'), 8)
         time.sleep(3)
         assert evaluate('', 't && !t.deleted && !p'), 'Failed helper retained its placeholder'
         wait_for(lambda: 'Run t3-quake restart to retry.' in (ROOT/'notifications.log').read_text(), 5)
-        screenshot('failure-notification')
-        if x11:
-            subprocess.run([sys.executable, '/src/pkgs/t3-quake/tests/capture_notification.py'],
-                env=env | {'QT_QPA_PLATFORM': 'xcb'}, check=True, timeout=8)
         print('PASS: crash restores T3 and emits a system notification', flush=True)
         subprocess.run(['qdbus', 'org.kde.KWin', '/Scripting', 'unloadScript', 't3-quake'],
                        env=env, check=True, capture_output=True, timeout=3)
@@ -317,8 +271,14 @@ def main():
         launcher.parent.mkdir(parents=True, exist_ok=True)
         launcher.write_text('#!/bin/sh\nexec env LD_LIBRARY_PATH=/usr/lib:/usr/lib64:/app '
             '/app/t3code --no-sandbox --disable-gpu --password-store=basic '
-            '--disable-dev-shm-usage --ozone-platform=' + ('x11' if x11 else 'wayland') + '\n')
+            '--disable-dev-shm-usage --ozone-platform=wayland\n')
         launcher.chmod(0o700)
+        # The private desktop has no user manager. Run the unit's command directly.
+        systemd_run = ROOT / 'bin/systemd-run'
+        systemd_run.parent.mkdir(exist_ok=True)
+        systemd_run.write_text('#!/bin/sh\nwhile [ "${1#--}" != "$1" ]; do shift; done\nexec "$@"\n')
+        systemd_run.chmod(0o700)
+        env['PATH'] = f"{systemd_run.parent}:{env['PATH']}"
         subprocess.run([sys.executable, '-m', 't3_quake.cli'], env=env,
                        check=True, capture_output=True, timeout=20)
         wait_for(lambda: bridge().get('connected'), 20)

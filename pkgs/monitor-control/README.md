@@ -132,8 +132,8 @@ both partial-to-all and all-to-none without invoking the active desktop shortcut
 Artifacts include actual production-QML PNGs,
 layout JSON, protocol/controller logs and the result report. PNGs use
 `QQuickWindow.grabWindow()` on that private compositor: they are rendered Qt Quick
-surfaces, not full-desktop screenshots. This host cannot initialize EGL for the
-isolated KWin backend, so the harness uses QPainter.
+surfaces, not full-desktop screenshots. The private compositor draws with Mesa's
+software OpenGL and needs `/dev/udmabuf`.
 
 KWin 6.6 rejects negative positions for enabled outputs and KScreen normalizes
 requested negative origins. The harness therefore also maps the production QML
