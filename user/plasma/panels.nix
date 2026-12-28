@@ -123,6 +123,7 @@ let
           # always hide:
           "Yakuake"
           "chrome_status_icon_1"
+          "discord_status_icon_1" # Electron 43 names icons after the app
           "spotify-client"
           "org.kde.plasma.brightness"
           "org.kde.plasma.battery"
@@ -131,7 +132,7 @@ let
         ];
         shown = [
           # always show:
-          "1password"
+          "1Password_status_icon_1"
           "org.kde.plasma.bluetooth"
           "org.kde.plasma.networkmanagement"
           "T3" # Qt's tray id is its application display name

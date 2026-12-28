@@ -78,6 +78,7 @@
     # Start windows with this class as floating (but still manage them)
     kwinrc.Script-krohnkite.floatingClass = builtins.concatStringsSep "," [
       "1Password"
+      "com.onepassword.OnePassword" # its app id from 8.12.46
       "BoltLauncher"
       "org.prismlauncher.PrismLauncher"
       "org.kde.yakuake"
