@@ -27,15 +27,14 @@ in
     liquidctlMatch = "Kraken Z";
 
     # Curve points use { temp = celsius; percent = 0..100; }.
-    # Kraken curves are based on coolant temp. Pump is forced to 100% at >= 60 C.
+    # Keep the quiet profile through 40 C coolant. Reach full speed at 45 C.
     pumpCurve = [
       { temp = 20; percent = 50; }
       { temp = 30; percent = 50; }
       { temp = 35; percent = 55; }
       { temp = 40; percent = 65; }
-      { temp = 45; percent = 75; }
-      { temp = 50; percent = 85; }
-      { temp = 55; percent = 95; }
+      { temp = 42; percent = 75; }
+      { temp = 45; percent = 100; }
       { temp = 60; percent = 100; }
     ];
 
@@ -45,9 +44,8 @@ in
       { temp = 30; percent = 25; }
       { temp = 35; percent = 30; }
       { temp = 40; percent = 45; }
-      { temp = 45; percent = 65; }
-      { temp = 50; percent = 85; }
-      { temp = 55; percent = 100; }
+      { temp = 42; percent = 65; }
+      { temp = 45; percent = 100; }
       { temp = 60; percent = 100; }
     ];
   };

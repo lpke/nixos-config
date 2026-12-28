@@ -537,9 +537,13 @@ assert lib.assertMsg
     script = ''
       set -euo pipefail
 
+      # The Z53 can acknowledge consecutive writes but retain the old pump curve.
       liquidctl --match "${fanControl.kraken.liquidctlMatch}" initialize
+      sleep 2
       liquidctl --match "${fanControl.kraken.liquidctlMatch}" set pump speed ${curveArgs fanControl.kraken.pumpCurve}
+      sleep 2
       liquidctl --match "${fanControl.kraken.liquidctlMatch}" set fan speed ${curveArgs fanControl.kraken.radiatorFanCurve}
+      sleep 2
       liquidctl --match "${fanControl.kraken.liquidctlMatch}" status
     '';
   };
