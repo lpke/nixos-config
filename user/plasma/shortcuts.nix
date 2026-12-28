@@ -14,7 +14,7 @@ in lib.foldl' lib.recursiveUpdate {} [
       plasmashell."activate application launcher" = []; # default/special: Meta, Alt+F1
       org_kde_powerdevil.powerProfile = ["Battery"]; # disabled default Meta+B
       plasmashell.cycle-panels = []; # default: Meta+Alt+p
-      kaccess."Toggle Screen Reader On and Off" = [];
+      "services/org.kde.screenreader.desktop".toggleScreenReader = []; # default: Meta+Alt+S
       kwin."Activate Window Demanding Attention" = [];
       plasmashell."activate task manager entry 1" = []; # default: Meta+<num>
       plasmashell."activate task manager entry 2" = [];
