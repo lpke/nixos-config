@@ -617,7 +617,7 @@ in
     gcc # GNU C/C++ Compiler
     python313
     nodejs_24
-    (pnpm.override { nodejs = nodejs_24; }) # pnpm but using specific version
+    (pnpm_11.override { nodejs-slim = nodejs_24; }) # pnpm 12 is a rewrite, so move to it separately
     fnm # "fast node manager" - for ad-hoc node version swapping
     bob-nvim # Neovim version manager
     fzf # CLI fuzzy finding
