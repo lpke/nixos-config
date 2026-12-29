@@ -67,7 +67,7 @@ in
     # Speed for channels whose temperature source is missing for this many loops.
     failsafe = {
       missedReadings = 3;
-      percent = 100;
+      percent = 70;
     };
 
     # alpha: 1 = instant response, lower = smoother.
