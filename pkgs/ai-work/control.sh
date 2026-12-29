@@ -1,11 +1,28 @@
-# The installed PC command uses the same service as the tray. Isolated CLI
-# sessions and explicit ports always go directly to the checkout.
+# Development invocations always stay in the checkout.
 set -eu
 app="$HOME/.local/src/ai-work/bin/ai-work"
 if [[ -n ${AI_WORK_CONFIG:-} || " $* " == *" --port "* || " $* " == *" --port="* ]]; then
     exec "$app" "$@"
 fi
+# Never retry a failed hosted operation in the local workspace.
+vps="$HOME/.local/bin/ai-work-vps"
+case "${1:-}" in
+    local) shift ;;
+    vps) shift; exec "$vps" "$@" ;;
+    start|stop|serve|restart|access|logs|skills|setup) ;;
+    open) if [[ ${2:-} != skills ]]; then exec "$vps" "$@"; fi ;;
+    *) exec "$vps" "$@" ;;
+esac
 unit=ai-work.service
+# Don't open the local database on every tray poll while it is offline.
+if [[ $* == "tray-status" ]]; then
+    if ! systemctl --user is-active --quiet "$unit"; then
+        jq -nc --arg icon "$HOME/.local/src/ai-work/dist/tray-linux.svg" \
+          '{contract:1,app:{name:"AI Work",icon:$icon},level:"stopped",server:{state:"stopped"},access:{lan:{enabled:false},remote:{available:true,enabled:false}}}'
+        exit 0
+    fi
+    set -- status --json
+fi
 case "$*" in
     ""|serve|start|open|"open settings"|"open skills"|"open skills "*|restart)
         verb=start
@@ -20,7 +37,7 @@ case "$*" in
             systemctl --user is-active --quiet "$unit" || break
             sleep 0.5
         done
-        echo 'AI Work did not start. Check ai-work logs.' >&2
+        echo 'AI Work did not start. Check ai-work local logs.' >&2
         exit 1 ;;
     stop) exec systemctl --user stop "$unit" ;;
     logs|"logs --follow") exec journalctl --user -u "$unit" -u ai-work-lan -u ai-work-remote -n 60 "${@:2}" ;;
@@ -29,7 +46,7 @@ case "$*" in
         systemctl --user start "$share"
         for ((i=0; i<50; i++)); do
             if [[ -s "$XDG_RUNTIME_DIR/ai-work-$2/url" ]]; then
-                if [[ $2 == lan ]] || "$0" status --json | jq -e '.access.remote.ready' >/dev/null; then
+                if [[ $2 == lan ]] || "$0" local status --json | jq -e '.access.remote.ready' >/dev/null; then
                     cat "$XDG_RUNTIME_DIR/ai-work-$2/url"
                     echo
                     exit 0
@@ -39,7 +56,7 @@ case "$*" in
             sleep 0.2
         done
         systemctl --user stop "$share"
-        echo "Could not enable $2 access. Check ai-work logs." >&2
+        echo "Could not enable $2 access. Check ai-work local logs." >&2
         exit 1 ;;
     "access lan off"|"access remote off") exec systemctl --user stop "ai-work-$2.service" ;;
     "status --json")
