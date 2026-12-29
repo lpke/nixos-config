@@ -19,12 +19,10 @@ Chezmoi's T3 launcher arbitrates modes and owns helper lifetime, including nativ
 updater relaunches. Closing T3 Quake stops the helper. A toggle with a stale
 or missing controller heartbeat reloads the controller once in an active
 Quake session. If recovery fails, T3 stays usable and a silent notification
-shows the restart command. NixOS owns
-`user/t3-quake.nix`, the controller/effect, shortcut and tiler patch. Native T3
+shows the restart command. NixOS owns `user/t3-quake.nix`, the controller, effect and shortcut. [ktile](https://github.com/lpke/ktile) owns the tile handoff. Native T3
 requires the public GLVND libraries in `programs.nix-ld` for hardware rendering.
 
-The package checks controller and bridge behavior. `tests/tiling.test.cjs` and
-`patches/krohnkite-focus.test.cjs` use the built tiler through `KROHNKITE_SCRIPT`.
+The package checks controller and bridge behavior. The ktile build checks tile handoff and directional focus.
 Chezmoi's T3 tests cover native launch, mode exclusion and helper cleanup.
 `tests/run_lab.py --help` describes isolated acceptance; live GPU, animation,
 monitor scaling and shortcut checks need a separately authorized desktop test.

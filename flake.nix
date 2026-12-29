@@ -31,6 +31,11 @@
     xremap-flake = {
       url = "github:xremap/nix-flake";
     };
+
+    ktile = {
+      url = "git+ssh://git@github.com/lpke/ktile.git?ref=main";
+      flake = false;
+    };
   };
 
   # What the flake produces
@@ -51,7 +56,7 @@
       pkgs-unstable = nixpkgs-unstable.legacyPackages.${system};
       mkLpnix = extraModules: nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit pkgs-unstable; };
+        specialArgs = { inherit pkgs-unstable; ktileSrc = inputs.ktile; };
         modules = [
           # base config
           ./system/configuration.nix

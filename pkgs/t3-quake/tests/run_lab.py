@@ -15,7 +15,7 @@ def main():
     parser.add_argument('--fhs-root', type=Path)
     parser.add_argument('--python')
     parser.add_argument('--package', help='Built t3-quake package, for packaging acceptance')
-    parser.add_argument('--tiler', help='Built patched Krohnkite package')
+    parser.add_argument('--tiler', help='Built ktile package')
     args = parser.parse_args()
     root = args.artifacts.resolve()
     if root.exists() and any(root.iterdir()):
@@ -33,8 +33,12 @@ def main():
     (root/'dependencies.json').write_text(json.dumps(deps))
     fhs_root = args.fhs_root
     if fhs_root is None:
-        wrapper = Path(shutil.which('appimage-run')).read_text()
-        fhs_root = Path(re.search(r'/nix/store/[a-z0-9]+-appimage-run-fhsenv-rootfs', wrapper)[0])
+        wrapper = shutil.which('appimage-run')
+        match = wrapper and re.search(r'/nix/store/[a-z0-9]+-appimage-run(?:-[\w.+-]+)?-fhsenv-rootfs',
+                                      Path(wrapper).read_text())
+        if not match:
+            parser.error('Cannot locate the AppImage runtime. Pass --fhs-root explicitly.')
+        fhs_root = Path(match[0])
     cmd = ['bwrap', '--unshare-all', '--die-with-parent', '--new-session',
            '--ro-bind', '/nix', '/nix', '--ro-bind', '/etc', '/etc',
            '--ro-bind', '/run/current-system', '/run/current-system',

@@ -54,6 +54,23 @@
         "type": "github"
       }
     },
+    "ktile": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798544319,
+        "narHash": "sha256-Fo05ZeScdzBOMqkzDdlJPFQAu/s3MJSzB2iCqrfnPOI=",
+        "ref": "main",
+        "rev": "c15b5ee9f1f5bfb639b3bc08aafdc42fddf6d80b",
+        "revCount": 680,
+        "type": "git",
+        "url": "ssh://git@github.com/lpke/ktile.git"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "ssh://git@github.com/lpke/ktile.git"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1798433153,
@@ -143,6 +160,7 @@
     "root": {
       "inputs": {
         "home-manager": "home-manager",
+        "ktile": "ktile",
         "nixpkgs": "nixpkgs",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "plasma-manager": "plasma-manager",

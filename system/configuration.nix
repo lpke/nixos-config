@@ -1,7 +1,7 @@
 # ══════════════════════════════════════════════════════════════════
 # NIXOS SYSTEM CONFIGURATION
 # ══════════════════════════════════════════════════════════════════
-{ config, pkgs, pkgs-unstable, ... }:
+{ config, pkgs, pkgs-unstable, ktileSrc, ... }:
 
 let
   gimpLatest = pkgs.callPackage ../pkgs/gimp-latest {};
@@ -21,7 +21,7 @@ let
   displayBrightnessToggle = pkgs.callPackage ../pkgs/display-brightness-toggle {};
   monitorControl = pkgs.callPackage ../pkgs/monitor-control {};
   tesseractOcr = pkgs.tesseract.override { enableLanguages = [ "eng" ]; };
-  krohnkite = pkgs.callPackage ../pkgs/krohnkite {};
+  krohnkite = pkgs.callPackage ../pkgs/krohnkite { src = ktileSrc; };
   krohnkiteControl = pkgs.callPackage ../pkgs/krohnkite-control { inherit krohnkite; };
 in
   {
@@ -387,7 +387,7 @@ in
       zshrs = "echo 'Reloading using: \`source $ZDOTDIR/.zshrc\` ...' && source $ZDOTDIR/.zshrc && clear";
       r = "ranger --choosedir=$HOME/.config/ranger/lastdir; LASTDIR=`cat $HOME/.config/ranger/lastdir`; cd \"$LASTDIR\"";
       enix = "nvim ~/.config/nixos/configuration.nix";
-      bnixnf = "sudo nixos-rebuild switch";
+      bnixnf = "nixos-rebuild switch --sudo";
       lnix = "sudo nix-env -p /nix/var/nix/profiles/system --list-generations";
       dnix = "sudo nix-collect-garbage --delete-older-than 14d && nix-collect-garbage --delete-older-than 14d";
       cdnix = "cd ~/.config/nixos";
@@ -520,6 +520,10 @@ in
 
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
+
+  system.build.ktile = krohnkite;
+  # Keep the private input across garbage collection. Root has no GitHub key.
+  system.extraDependencies = [ ktileSrc.outPath ];
 
   # Allow Flatpak and GUI support for Flatpak apps
   services.flatpak.enable = true;

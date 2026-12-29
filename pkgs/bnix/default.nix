@@ -24,13 +24,12 @@ pkgs.writeShellApplication {
     base_config="''${NIXOS_BASE_CONFIG:-${baseConfig}}"
     cuda_config="''${NIXOS_CUDA_CONFIG:-${cudaConfig}}"
     mode_file="/etc/local-ollama/mode"
-    sudo_cmd="/run/wrappers/bin/sudo"
     mode="auto"
     action="switch"
     rebuild_args=()
 
     usage() {
-      cat <<'EOF'
+      cat <<EOF
 bnix [command] [nixos-rebuild args...]
 
 Commands:
@@ -39,6 +38,11 @@ Commands:
   bnix cpu      Rebuild CPU Ollama config. Alias: --cpu.
   bnix cuda     Rebuild CUDA Ollama config without readiness prompt. Alias: --cuda.
   bnix help     Show this help.
+
+Run bnix as your usual user so it can fetch private inputs over SSH.
+For --repair or restricted Nix options, build the private tiler first
+with the command below, then use sudo bnix with the required options.
+  nix build --no-link "$flake#nixosConfigurations.$base_config.config.system.build.ktile"
 EOF
     }
 
@@ -46,13 +50,6 @@ EOF
       if [ ! -f "$flake/flake.nix" ]; then
         echo "Missing flake: $flake/flake.nix" >&2
         echo "Set NIXOS_CONFIG_FLAKE to the config checkout path." >&2
-        exit 1
-      fi
-    }
-
-    require_sudo() {
-      if [ ! -x "$sudo_cmd" ]; then
-        echo "Missing sudo wrapper: $sudo_cmd" >&2
         exit 1
       fi
     }
@@ -230,9 +227,8 @@ EOF
     run_switch() {
       local target="$1"
 
-      require_sudo
-
-      exec "$sudo_cmd" nixos-rebuild switch --flake "$flake#$target" "''${rebuild_args[@]}"
+      # Fetch private inputs with the caller's SSH agent. Only activation needs sudo.
+      exec nixos-rebuild switch --sudo --flake "$flake#$target" "''${rebuild_args[@]}"
     }
 
     while [ "$#" -gt 0 ]; do

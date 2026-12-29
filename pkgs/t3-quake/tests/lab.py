@@ -68,7 +68,7 @@ def main():
     (data / 'krohnkite').chmod(0o700)
     script_path.chmod(0o600)
     if 'borrowT3Tile(placeholder)' not in script_path.read_text():
-        raise RuntimeError('Pass --tiler with the built, patched Krohnkite package')
+        raise RuntimeError('Pass --tiler with the built ktile package')
     (ROOT / 'config/kwinrc').write_text('[Plugins]\nkrohnkiteEnabled=true\nt3-quakeEnabled=true\nt3-quake-slideEnabled=true\n'
         '[Script-krohnkite]\nthreeColumnLayoutOrder=1\ncolumnsLayoutOrder=2\ntileLayoutOrder=3\n'
         'monocleLayoutOrder=4\nfloatingLayoutOrder=5\nnotificationDuration=0\n')

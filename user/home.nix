@@ -42,7 +42,7 @@ in
         ${config.xdg.dataHome}/plasma-systemmonitor/inspect.page
     '';
 
-  # Avoid stale compiled KWin scripts after Krohnkite patch changes.
+  # Avoid stale compiled KWin scripts after tiler updates.
   home.activation.resetKwinQmlCache =
     lib.hm.dag.entryBefore [ "configure-plasma" ] ''
       run rm -rf ${config.xdg.cacheHome}/kwin/qmlcache

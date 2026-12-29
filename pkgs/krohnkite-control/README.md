@@ -16,6 +16,6 @@ The tray service also stops tiling if the tray dies. Stopping restores borders a
 
 ## Tests
 
-Build this package for isolated Qt and fake D-Bus tests. The compiled tiler tests use `KROHNKITE_SCRIPT` with `patches/krohnkite-{focus,reload}.test.cjs`.
+Build this package for isolated Qt and fake D-Bus tests. The [ktile](https://github.com/lpke/ktile) build runs the compiled tiler tests. See [directional focus](../../patches/krohnkite-focus.md) for the integration checks.
 
 `patches/krohnkite-focus-headless.py --package <tiler>` uses a private compositor. Set `KROHNKITE_CONTROL` to the built CLI for restart and rollback checks. Add `KROHNKITE_SERVICE_CHECK=1` for temporary-service stop, relaunch and SIGKILL checks.

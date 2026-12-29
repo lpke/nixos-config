@@ -12,9 +12,13 @@ User configuration with home-manager starts with `/user/home.nix`
 
 ## Building
 
+The tiler comes from the private [ktile](https://github.com/lpke/ktile) repository. Run `bnix` as your usual user so Nix can fetch it over SSH. On a fresh installation with GitHub SSH access, use the following command.
+
 ```bash
-sudo nixos-rebuild switch --flake /etc/nixos#lpnix
+nixos-rebuild switch --sudo --flake /etc/nixos#lpnix
 ```
+
+To update only the tiler, run `nix flake update ktile` in this checkout. Test the locked package with `nix build --no-link .#nixosConfigurations.lpnix.config.system.build.ktile`.
 
 ## Location in dotfiles
 

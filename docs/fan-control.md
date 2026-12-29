@@ -144,7 +144,7 @@ systemctl --user restart plasma-ksystemstats.service
 Apply temporarily:
 
 ```bash
-sudo nixos-rebuild test --flake /home/luke/.config/nixos#lpnix
+nixos-rebuild test --sudo --flake /home/luke/.config/nixos#lpnix
 ```
 
 Check services:

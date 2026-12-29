@@ -26,6 +26,17 @@ function setup() {
     return { shortcuts, native, calls, pending };
 }
 
+test("H/J/K/L have one owner, with native actions unbound", () => {
+    const config = fs.readFileSync(`${__dirname}/apps/krohnkite.nix`, "utf8");
+    const router = fs.readFileSync(`${__dirname}/directional-focus.nix`, "utf8");
+    const native = fs.readFileSync(`${__dirname}/shortcuts.nix`, "utf8");
+    for (const [dir, key] of [["Left", "h"], ["Right", "l"], ["Down", "j"], ["Up", "k"]]) {
+        assert.ok(config.includes(`kwin.KrohnkiteFocus${dir} = [];`));
+        assert.ok(router.includes(`DirectionalFocus${dir} = "Meta+${key}";`));
+        assert.ok(native.includes(`kwin."Switch Window ${dir}" = [];`));
+    }
+});
+
 for (const [direction, key] of [["Left", "H"], ["Down", "J"], ["Up", "K"], ["Right", "L"]]) {
     test(`${key} uses Krohnkite while loaded, native KWin after unload, and Krohnkite after reload`, () => {
         const { shortcuts, native, calls, pending } = setup();

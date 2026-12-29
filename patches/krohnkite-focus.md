@@ -5,7 +5,7 @@ press it checks whether Krohnkite is loaded. If so, it invokes the corresponding
 Krohnkite focus action. Otherwise it calls KWin's native directional-focus slot.
 Disabling and re-enabling Krohnkite does not remove the shortcut owner.
 
-Within the patched Krohnkite driver, a tiled window with a neighbor in that
+Within [ktile](https://github.com/lpke/ktile), a tiled window with a neighbor in that
 direction uses the same layout geometry and neighbor selection as swaps. The
 driver falls back to KWin when there is no tiled neighbor, including wraparound,
 floating or unmanaged windows, and navigation to another output. Meta+arrow
@@ -33,7 +33,7 @@ builds and runs `testActivation`, including a retained closed X11 window between
 live Wayland windows in all four directions and wraparound, alongside the
 pointer-constraint suite.
 
-The patch uses existing stale-driver and re-entry guards. It calls native KWin
+The tiler uses existing stale-driver and re-entry guards. It calls native KWin
 slots directly, so falling back cannot recursively dispatch the same shortcut.
 The native and Krohnkite focus shortcut assignments are cleared to give each
 chord one owner. Krohnkite's actions remain callable through KGlobalAccel without
@@ -41,15 +41,10 @@ assigned keys. The independent script checks loaded state on every press, so it
 does not retain a stale enabled flag or require polling. Keep `Directional window
 focus` enabled in KWin Scripts when disabling Krohnkite.
 
-Build and check the exact patched package from the repository root:
+Build the pinned fork and run the Plasma integration checks from the repository root. The package build also tests the compiled tiler's focus, reload and T3 Quake behavior.
 
 ```sh
-krohnkite_package=$(nix build --no-link --print-out-paths --impure --expr '
-  let f = builtins.getFlake "/home/luke/.config/nixos";
-  in builtins.head (builtins.filter (p: (p.pname or "") == "krohnkite")
-    f.nixosConfigurations.lpnix.config.environment.systemPackages)')
-KROHNKITE_SCRIPT="$krohnkite_package/share/kwin/scripts/krohnkite/contents/code/script.js" \
-  node --test patches/krohnkite-focus.test.cjs
+krohnkite_package=$(nix build --no-link --print-out-paths .#nixosConfigurations.lpnix.config.system.build.ktile)
 node --test user/plasma/directional-focus.test.cjs
 python3 patches/krohnkite-focus-headless.py --package "$krohnkite_package"
 ```

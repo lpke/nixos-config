@@ -84,8 +84,12 @@ def check_focus_lifecycle(root, processes):
     def unload():
         config = root / "config/kwinrc"
         config.write_text(config.read_text().replace("krohnkiteEnabled=true", "krohnkiteEnabled=false"))
-        scripting("start")
+        # Match the controller's explicit stop, then verify KWin leaves it stopped.
+        if not scripting("unloadScript", "s", "krohnkite")[0]:
+            raise RuntimeError("KWin refused to unload the tiler")
         wait_for(lambda: not scripting("isScriptLoaded", "s", "krohnkite")[0])
+        scripting("start")
+        assert not scripting("isScriptLoaded", "s", "krohnkite")[0]
         assert scripting("isScriptLoaded", "s", "directional-focus")[0]
 
     def load(replacement=False):
