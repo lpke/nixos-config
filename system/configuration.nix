@@ -200,6 +200,7 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       Restart = "on-failure";
+      TimeoutStartSec = "2min"; # a hung liquidctl is stopped and tried again
       RestartSec = "5s";
     };
 
