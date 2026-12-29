@@ -1,9 +1,14 @@
 # Development invocations always stay in the checkout.
 set -eu
 app="$HOME/.local/src/ai-work/bin/ai-work"
-if [[ -n ${AI_WORK_CONFIG:-} || " $* " == *" --port "* || " $* " == *" --port="* ]]; then
-    exec "$app" "$@"
-fi
+if [[ -n ${AI_WORK_CONFIG:-} ]]; then exec "$app" "$@"; fi
+# Match actual options only. A prompt, log or title may mention --port.
+for arg in "$@"; do
+    case "$arg" in
+        --) break ;;
+        --port|--port=*) exec "$app" "$@" ;;
+    esac
+done
 # Never retry a failed hosted operation in the local workspace.
 vps="$HOME/.local/bin/ai-work-vps"
 case "${1:-}" in
