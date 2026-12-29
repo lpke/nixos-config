@@ -18,7 +18,7 @@ in
       name = "G903 Minecraft";
       mode = "local";
       application = {
-        only = [ "/Minecraft/" ];
+        only = [ "/[Mm]inecraft/" ]; # 26.x calls itself com.mojang.minecraft
       };
       remap = {
         "BTN_EXTRA" = "i"; # left front - i

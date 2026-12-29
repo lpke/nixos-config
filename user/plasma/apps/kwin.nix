@@ -37,7 +37,8 @@
         ExcludedClasses = builtins.concatStringsSep "," [
           "wowclassic.exe"
           "wow.exe"
-          "Minecraft" # matches the token in Minecraft's versioned X11 class
+          "Minecraft" # matches the token in older versions' X11 class
+          "com.mojang.minecraft" # Minecraft 26.x
         ];
         # Steam gives WoW and Battle.net the same window class; match WoW's title too.
         ExcludedTitles = builtins.concatStringsSep "," [

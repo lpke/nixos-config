@@ -1,7 +1,7 @@
 "use strict";
 
 workspace.windowAdded.connect(function (window) {
-    if (!/^minecraft(?:\s|$)/i.test(String(window.resourceClass))) {
+    if (!/^(?:com\.mojang\.)?minecraft(?:\s|$)/i.test(String(window.resourceClass))) {
         return;
     }
 
