@@ -28,6 +28,7 @@ in
   imports =
     [
       ./hardware-configuration.nix
+      ./desktop/1password.nix
       ./desktop/pointer-warp.nix
       ./audio/routing.nix
       ./audio/volume-lock.nix
